@@ -10,6 +10,11 @@ import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { scheduledIrrigationHandler } from "../scheduled";
 import { iotIngestHandler } from "../iot";
+import { bootstrapAdminIfConfigured, getDb } from "../db";
+import { getPgSql } from "../pgStore";
+import { attachWebSocketServer, getRealtimeStats, registerRealtimeRoutes } from "../realtime";
+import { getSchedulerStatus, startBackgroundJobs } from "../scheduler";
+import { createRateLimiter } from "./rateLimit";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -47,24 +52,48 @@ async function startServer() {
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
+
+  const apiLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 300, keyPrefix: "trpc" });
+  const iotLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 120, keyPrefix: "iot" });
+
+  app.get("/api/health", async (_req, res) => {
+    const mysqlDb = await getDb();
+    const pgSql = await getPgSql();
+    res.json({
+      ok: true,
+      service: "namma-rytha",
+      database: mysqlDb ? "mysql" : pgSql ? "postgres" : "json-fallback",
+      realtime: getRealtimeStats(),
+      scheduler: getSchedulerStatus(),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
   registerStorageProxy(app);
   registerOAuthRoutes(app);
+  registerRealtimeRoutes(app);
+  attachWebSocketServer(server);
+
   // tRPC API
   app.use(
     "/api/trpc",
+    apiLimiter,
     createExpressMiddleware({
       router: appRouter,
       createContext,
     })
   );
   app.post("/api/scheduled/irrigation-alert", scheduledIrrigationHandler);
-  app.post("/api/iot/ingest", iotIngestHandler);
+  app.post("/api/iot/ingest", iotLimiter, iotIngestHandler);
   // development mode uses Vite, production mode uses static files
   if (process.env.NODE_ENV === "development") {
     await setupVite(app, server);
   } else {
     serveStatic(app);
   }
+
+  await bootstrapAdminIfConfigured();
+  startBackgroundJobs();
 
   const preferredPort = parseInt(process.env.PORT || "3000");
   const port = await findAvailablePort(preferredPort);

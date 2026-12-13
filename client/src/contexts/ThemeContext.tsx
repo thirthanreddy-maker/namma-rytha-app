@@ -27,9 +27,8 @@ export function ThemeProvider({
         const stored = localStorage.getItem("theme");
         if (stored === "light" || stored === "dark") return stored;
       } catch {
-        // Continue with the system preference when storage is unavailable.
+        // Continue with default theme when storage is unavailable.
       }
-      if (typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches) return "dark";
     }
     return defaultTheme;
   });

@@ -315,6 +315,7 @@ class SDKServer {
           name: fallbackName,
           email: sessionUserId.includes("@") ? sessionUserId : null,
           loginMethod: "direct",
+          role: sessionUserId === ENV.ownerOpenId ? "admin" : "user",
           lastSignedIn: signedInAt,
         });
         user = await db.getUserByOpenId(sessionUserId);
@@ -322,23 +323,31 @@ class SDKServer {
     }
 
     if (!user) {
-      // Memory or fallback dummy user if DB is unreachable
+      // Memory or fallback user if DB is unreachable (never elevate to admin arbitrarily)
       return {
         id: 1,
         openId: sessionUserId,
         name: session.name || "Farmer",
         email: null,
+        passwordHash: null,
+        resetTokenHash: null,
+        resetTokenExpiresAt: null,
+        isActive: true,
         farmLocation: "Karnataka, India",
         preferredLanguage: "English",
         avatarUrl: null,
         phoneNumber: null,
         notificationChannel: "in_app",
         loginMethod: "direct",
-        role: "admin",
+        role: sessionUserId === ENV.ownerOpenId ? "admin" : "user",
         createdAt: signedInAt,
         updatedAt: signedInAt,
         lastSignedIn: signedInAt,
       } as AuthenticatedUser;
+    }
+
+    if (user.isActive === false) {
+      throw ForbiddenError("Account is deactivated");
     }
 
     await db.upsertUser({

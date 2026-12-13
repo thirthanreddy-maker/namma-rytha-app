@@ -141,12 +141,28 @@ export default function SatelliteHealthWorkspace({ lat, lng }: Props) {
 
         <div className="sat-map-wrapper">
           <div ref={mapEl} className="sat-leaflet-container" />
-          <div className="sat-legend">
-            <strong>NDVI</strong>
-            <div className="sat-legend-scale">
-              <span><i style={{ background: "#e07a3d" }} /> (&lt;0.55)</span>
-              <span><i style={{ background: "#d9a22b" }} /> (0.55–0.65)</span>
-              <span><i style={{ background: "#2b8a57" }} /> (&gt;0.65)</span>
+          <div className="sat-contrast-bar" style={{ marginTop: 10 }}>
+            <span>Contrasted NDVI</span>
+            <span>0.14</span>
+            <div className="sat-ndvi-gradient" />
+            <span>0.85</span>
+            <span className="micro-tag">Cloud Filtered</span>
+          </div>
+        </div>
+
+        <div className="agri-media-grid">
+          <div className="agri-photo-card">
+            <img src="/images/agri-drone-field.jpg" alt="Precision agricultural drone scouting green farmland rows" />
+            <div className="agri-photo-card-body">
+              <strong>Aerial Crop Scouting Layer</strong>
+              <small>Combines satellite NDVI stress zones with field-level moisture and disease history</small>
+            </div>
+          </div>
+          <div className="agri-photo-card">
+            <img src="/images/hero-farm-field.jpg" alt="Sunlit green vegetable farmland blocks" />
+            <div className="agri-photo-card-body">
+              <strong>{satQuery.data?.imageryProvider || "World Imagery Satellite"}</strong>
+              <small>{satQuery.data?.configuredSentinel ? "Sentinel Hub Live" : "Modeled Estimate (Configure Sentinel credentials for live raster)"}</small>
             </div>
           </div>
         </div>

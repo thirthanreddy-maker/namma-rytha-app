@@ -8,6 +8,10 @@ export type PgUser = {
   openId: string;
   name: string | null;
   email: string | null;
+  passwordHash?: string | null;
+  resetTokenHash?: string | null;
+  resetTokenExpiresAt?: Date | string | null;
+  isActive?: boolean;
   farmLocation: string | null;
   preferredLanguage: string;
   avatarUrl: string | null;
@@ -142,17 +146,108 @@ async function initPgSchema(sql: Sql): Promise<boolean> {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       last_signed_in TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE rytha_users ADD COLUMN IF NOT EXISTS password_hash VARCHAR(256);
+    ALTER TABLE rytha_users ADD COLUMN IF NOT EXISTS reset_token_hash VARCHAR(128);
+    ALTER TABLE rytha_users ADD COLUMN IF NOT EXISTS reset_token_expires_at TIMESTAMPTZ;
+    ALTER TABLE rytha_users ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true;
+
+    CREATE TABLE IF NOT EXISTS rytha_farmer_profiles (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER UNIQUE NOT NULL,
+      district VARCHAR(80),
+      state VARCHAR(80) DEFAULT 'Karnataka',
+      primary_soil_type VARCHAR(80) DEFAULT 'Red loam',
+      irrigation_source VARCHAR(80) DEFAULT 'Drip + Borewell',
+      total_acres NUMERIC(8,2) NOT NULL DEFAULT 0,
+      farming_experience_years INTEGER DEFAULT 5,
+      preferred_crops TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS rytha_farms (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      name VARCHAR(140) NOT NULL,
+      location VARCHAR(180) NOT NULL,
+      district VARCHAR(80),
+      state VARCHAR(80) DEFAULT 'Karnataka',
+      latitude VARCHAR(32),
+      longitude VARCHAR(32),
+      total_acres NUMERIC(8,2) NOT NULL DEFAULT 1,
+      soil_type VARCHAR(80) NOT NULL DEFAULT 'Red loam',
+      water_source VARCHAR(80) NOT NULL DEFAULT 'Drip / Borewell',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
     CREATE TABLE IF NOT EXISTS rytha_plots (
       id SERIAL PRIMARY KEY,
       user_id INTEGER NOT NULL,
+      farm_id INTEGER,
       name VARCHAR(120) NOT NULL,
       crop VARCHAR(80) NOT NULL,
       area_acres NUMERIC(8,2) NOT NULL DEFAULT 1,
       soil_type VARCHAR(80) NOT NULL DEFAULT 'Loamy',
       growth_stage VARCHAR(80) NOT NULL DEFAULT 'Seedling',
+      irrigation_method VARCHAR(48) DEFAULT 'drip',
       latitude VARCHAR(32),
       longitude VARCHAR(32),
+      boundary_geojson TEXT,
       ingest_token VARCHAR(96) UNIQUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    ALTER TABLE rytha_plots ADD COLUMN IF NOT EXISTS farm_id INTEGER;
+    ALTER TABLE rytha_plots ADD COLUMN IF NOT EXISTS irrigation_method VARCHAR(48) DEFAULT 'drip';
+    ALTER TABLE rytha_plots ADD COLUMN IF NOT EXISTS boundary_geojson TEXT;
+
+    CREATE TABLE IF NOT EXISTS rytha_crops (
+      id SERIAL PRIMARY KEY,
+      name VARCHAR(80) UNIQUE NOT NULL,
+      kannada_name VARCHAR(120),
+      hindi_name VARCHAR(120),
+      season VARCHAR(48) NOT NULL DEFAULT 'Kharif / Rabi',
+      duration_days INTEGER NOT NULL DEFAULT 105,
+      ideal_moisture_min INTEGER NOT NULL DEFAULT 38,
+      ideal_moisture_max INTEGER NOT NULL DEFAULT 72,
+      ideal_ph_min NUMERIC(4,2) NOT NULL DEFAULT 6.0,
+      ideal_ph_max NUMERIC(4,2) NOT NULL DEFAULT 7.2,
+      ideal_temp_min INTEGER NOT NULL DEFAULT 18,
+      ideal_temp_max INTEGER NOT NULL DEFAULT 32,
+      water_need_mm INTEGER NOT NULL DEFAULT 450,
+      base_yield_q_per_acre NUMERIC(8,2) NOT NULL DEFAULT 25,
+      benchmark_price_per_q INTEGER NOT NULL DEFAULT 2500,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS rytha_soil_readings (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      plot_id INTEGER NOT NULL,
+      nitrogen_kg_ha INTEGER NOT NULL,
+      phosphorus_kg_ha INTEGER NOT NULL,
+      potassium_kg_ha INTEGER NOT NULL,
+      ph NUMERIC(4,2) NOT NULL,
+      ec NUMERIC(5,2) DEFAULT 0.45,
+      organic_carbon_pct NUMERIC(4,2) DEFAULT 0.62,
+      moisture_pct INTEGER,
+      health_score INTEGER NOT NULL,
+      lab_name VARCHAR(140),
+      source VARCHAR(24) NOT NULL DEFAULT 'lab',
+      recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS rytha_iot_devices (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      plot_id INTEGER NOT NULL,
+      device_name VARCHAR(120) NOT NULL,
+      device_type VARCHAR(32) NOT NULL DEFAULT 'esp32',
+      device_token VARCHAR(96) UNIQUE NOT NULL,
+      status VARCHAR(24) NOT NULL DEFAULT 'offline',
+      battery_level INTEGER NOT NULL DEFAULT 100,
+      firmware_version VARCHAR(32) DEFAULT 'v1.0.0',
+      is_simulated BOOLEAN NOT NULL DEFAULT false,
+      last_seen_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
@@ -160,12 +255,172 @@ async function initPgSchema(sql: Sql): Promise<boolean> {
       id SERIAL PRIMARY KEY,
       user_id INTEGER NOT NULL,
       plot_id INTEGER NOT NULL,
+      device_id INTEGER,
       moisture INTEGER NOT NULL,
       temperature INTEGER NOT NULL,
       humidity INTEGER NOT NULL,
+      water_level INTEGER,
+      soil_ph NUMERIC(4,2),
       battery INTEGER NOT NULL DEFAULT 100,
       source VARCHAR(24) NOT NULL DEFAULT 'simulated',
       recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    ALTER TABLE rytha_sensor_readings ADD COLUMN IF NOT EXISTS device_id INTEGER;
+    ALTER TABLE rytha_sensor_readings ADD COLUMN IF NOT EXISTS water_level INTEGER;
+    ALTER TABLE rytha_sensor_readings ADD COLUMN IF NOT EXISTS soil_ph NUMERIC(4,2);
+
+    CREATE TABLE IF NOT EXISTS rytha_weather_data (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER,
+      location_key VARCHAR(64) NOT NULL,
+      latitude DOUBLE PRECISION NOT NULL,
+      longitude DOUBLE PRECISION NOT NULL,
+      temperature INTEGER NOT NULL,
+      humidity INTEGER NOT NULL,
+      rain_probability INTEGER NOT NULL,
+      wind_speed INTEGER NOT NULL,
+      et0_daily_mm NUMERIC(6,2) NOT NULL,
+      weather_code INTEGER NOT NULL,
+      alert_level VARCHAR(24) NOT NULL DEFAULT 'none',
+      summary VARCHAR(255),
+      source VARCHAR(24) NOT NULL DEFAULT 'open-meteo',
+      fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS rytha_market_prices (
+      id SERIAL PRIMARY KEY,
+      commodity VARCHAR(80) NOT NULL,
+      mandi VARCHAR(140) NOT NULL,
+      district VARCHAR(80),
+      state VARCHAR(80),
+      min_price INTEGER,
+      max_price INTEGER,
+      modal_price INTEGER NOT NULL,
+      change_pct NUMERIC(6,2) DEFAULT 0,
+      arrival_date VARCHAR(32),
+      source VARCHAR(32) NOT NULL DEFAULT 'fallback',
+      recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS rytha_ai_conversations (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      title VARCHAR(160) NOT NULL,
+      language VARCHAR(24) NOT NULL DEFAULT 'English',
+      crop_context VARCHAR(80),
+      plot_id INTEGER,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS rytha_ai_messages (
+      id SERIAL PRIMARY KEY,
+      conversation_id INTEGER NOT NULL,
+      user_id INTEGER NOT NULL,
+      role VARCHAR(16) NOT NULL,
+      content TEXT NOT NULL,
+      image_url TEXT,
+      provider_mode VARCHAR(32) DEFAULT 'agronomic-fallback',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS rytha_irrigation_schedules (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      plot_id INTEGER NOT NULL,
+      crop VARCHAR(80) NOT NULL,
+      growth_stage VARCHAR(80) NOT NULL DEFAULT 'Flowering',
+      min_moisture_threshold INTEGER NOT NULL DEFAULT 38,
+      target_moisture INTEGER NOT NULL DEFAULT 55,
+      preferred_window VARCHAR(64) NOT NULL DEFAULT '06:00 - 07:30',
+      duration_minutes INTEGER NOT NULL DEFAULT 35,
+      auto_hold_on_rain BOOLEAN NOT NULL DEFAULT true,
+      pump_authorized BOOLEAN NOT NULL DEFAULT false,
+      safety_max_moisture INTEGER NOT NULL DEFAULT 78,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      last_triggered_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS rytha_irrigation_history (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      plot_id INTEGER NOT NULL,
+      schedule_id INTEGER,
+      method VARCHAR(24) NOT NULL DEFAULT 'drip',
+      liters_applied INTEGER NOT NULL,
+      duration_minutes INTEGER NOT NULL DEFAULT 30,
+      triggered_by VARCHAR(24) NOT NULL DEFAULT 'farmer_manual',
+      moisture_before INTEGER,
+      moisture_after INTEGER,
+      status VARCHAR(24) NOT NULL DEFAULT 'completed',
+      safety_note VARCHAR(255),
+      irrigated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS rytha_crop_recommendations (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      plot_id INTEGER,
+      category VARCHAR(32) NOT NULL,
+      crop VARCHAR(80) NOT NULL,
+      title VARCHAR(180) NOT NULL,
+      summary TEXT NOT NULL,
+      details_json TEXT,
+      confidence INTEGER DEFAULT 80,
+      source VARCHAR(64) DEFAULT 'agronomy-engine',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS rytha_notifications (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      category VARCHAR(32) NOT NULL,
+      severity VARCHAR(16) NOT NULL DEFAULT 'info',
+      title VARCHAR(160) NOT NULL,
+      message TEXT NOT NULL,
+      action_view VARCHAR(80),
+      is_read BOOLEAN NOT NULL DEFAULT false,
+      read_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS rytha_notification_logs (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      channel VARCHAR(24) NOT NULL,
+      status VARCHAR(24) NOT NULL,
+      recipient VARCHAR(32) NOT NULL,
+      message VARCHAR(255) NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS rytha_sign_in_history (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      method VARCHAR(64) NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS rytha_community_reports (
+      id SERIAL PRIMARY KEY,
+      post_id INTEGER NOT NULL,
+      reporter_user_id INTEGER NOT NULL,
+      reason VARCHAR(255) NOT NULL,
+      status VARCHAR(24) NOT NULL DEFAULT 'pending',
+      reviewed_by INTEGER,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      resolved_at TIMESTAMPTZ
+    );
+    CREATE TABLE IF NOT EXISTS rytha_farmer_follows (
+      id SERIAL PRIMARY KEY,
+      follower_id INTEGER NOT NULL,
+      following_id INTEGER NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (follower_id, following_id)
+    );
+    CREATE TABLE IF NOT EXISTS rytha_audit_logs (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER,
+      actor_role VARCHAR(24) NOT NULL DEFAULT 'user',
+      action VARCHAR(120) NOT NULL,
+      resource_type VARCHAR(80) NOT NULL,
+      resource_id VARCHAR(64),
+      status VARCHAR(24) NOT NULL DEFAULT 'success',
+      metadata_json TEXT,
+      ip_address VARCHAR(64),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE TABLE IF NOT EXISTS rytha_farm_tasks (
       id SERIAL PRIMARY KEY,
@@ -261,12 +516,26 @@ async function initPgSchema(sql: Sql): Promise<boolean> {
       id SERIAL PRIMARY KEY,
       user_id INTEGER NOT NULL,
       kind VARCHAR(16) NOT NULL DEFAULT 'post',
-      media_type VARCHAR(16) NOT NULL,
-      media_url TEXT NOT NULL,
-      media_key VARCHAR(512) NOT NULL,
+      post_type VARCHAR(32) NOT NULL DEFAULT 'photo',
+      crop_tag VARCHAR(80),
+      media_type VARCHAR(16) NOT NULL DEFAULT 'image',
+      media_url TEXT NOT NULL DEFAULT '',
+      media_key VARCHAR(512) NOT NULL DEFAULT '',
       caption TEXT,
+      moderation_status VARCHAR(24) NOT NULL DEFAULT 'active',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE rytha_community_posts ADD COLUMN IF NOT EXISTS post_type VARCHAR(32) NOT NULL DEFAULT 'photo';
+    ALTER TABLE rytha_community_posts ADD COLUMN IF NOT EXISTS crop_tag VARCHAR(80);
+    ALTER TABLE rytha_community_posts ADD COLUMN IF NOT EXISTS moderation_status VARCHAR(24) NOT NULL DEFAULT 'active';
+    ALTER TABLE rytha_crop_cycles ADD COLUMN IF NOT EXISTS actual_harvest_date TIMESTAMPTZ;
+    ALTER TABLE rytha_crop_cycles ADD COLUMN IF NOT EXISTS actual_yield_q NUMERIC(8,2);
+    ALTER TABLE rytha_crop_cycles ADD COLUMN IF NOT EXISTS notes TEXT;
+    ALTER TABLE rytha_crop_diagnosis_history ADD COLUMN IF NOT EXISTS symptoms TEXT;
+    ALTER TABLE rytha_crop_diagnosis_history ADD COLUMN IF NOT EXISTS immediate_actions_json TEXT;
+    ALTER TABLE rytha_crop_diagnosis_history ADD COLUMN IF NOT EXISTS prevention_steps_json TEXT;
+    ALTER TABLE rytha_crop_diagnosis_history ADD COLUMN IF NOT EXISTS provider_mode VARCHAR(32) DEFAULT 'agronomic-fallback';
+    ALTER TABLE rytha_farm_expenses ADD COLUMN IF NOT EXISTS notes TEXT;
     CREATE TABLE IF NOT EXISTS rytha_community_likes (
       id SERIAL PRIMARY KEY,
       post_id INTEGER NOT NULL,
@@ -465,16 +734,34 @@ async function initPgSchema(sql: Sql): Promise<boolean> {
 type FallbackStoreState = {
   nextId: number;
   users: PgUser[];
-  plots: Array<{ id: number; userId: number; name: string; crop: string; areaAcres: number; soilType: string; growthStage: string; latitude: string | null; longitude: string | null; ingestToken: string | null; createdAt: string; updatedAt: string }>;
-  readings: Array<{ id: number; userId: number; plotId: number; moisture: number; temperature: number; humidity: number; battery: number; source: "sensor" | "simulated"; recordedAt: string }>;
+  farmerProfiles: Array<{ id: number; userId: number; district: string | null; state: string | null; primarySoilType: string; irrigationSource: string; totalAcres: number; farmingExperienceYears: number; preferredCrops: string | null; createdAt: string; updatedAt: string }>;
+  farms: Array<{ id: number; userId: number; name: string; location: string; district: string | null; state: string | null; latitude: string | null; longitude: string | null; totalAcres: number; soilType: string; waterSource: string; createdAt: string; updatedAt: string }>;
+  plots: Array<{ id: number; userId: number; farmId?: number | null; name: string; crop: string; areaAcres: number; soilType: string; growthStage: string; irrigationMethod?: string | null; latitude: string | null; longitude: string | null; boundaryGeoJson?: string | null; ingestToken: string | null; createdAt: string; updatedAt: string }>;
+  crops: Array<{ id: number; name: string; kannadaName: string | null; hindiName: string | null; season: string; durationDays: number; idealMoistureMin: number; idealMoistureMax: number; idealPhMin: number; idealPhMax: number; idealTempMin: number; idealTempMax: number; waterNeedMm: number; baseYieldQPerAcre: number; benchmarkPricePerQ: number; isActive: boolean; createdAt: string; updatedAt: string }>;
+  soilReadings: Array<{ id: number; userId: number; plotId: number; nitrogenKgHa: number; phosphorusKgHa: number; potassiumKgHa: number; ph: number; ec: number | null; organicCarbonPct: number | null; moisturePct: number | null; healthScore: number; labName: string | null; source: "lab" | "sensor" | "estimate"; recordedAt: string }>;
+  iotDevices: Array<{ id: number; userId: number; plotId: number; deviceName: string; deviceType: "esp32" | "soil_moisture" | "temp_humidity" | "water_level" | "pump_relay"; deviceToken: string; status: "online" | "offline" | "maintenance"; batteryLevel: number; firmwareVersion: string | null; isSimulated: boolean; lastSeenAt: string | null; createdAt: string; updatedAt: string }>;
+  readings: Array<{ id: number; userId: number; plotId: number; deviceId?: number | null; moisture: number; temperature: number; humidity: number; waterLevel?: number | null; soilPh?: number | null; battery: number; source: "sensor" | "simulated"; recordedAt: string }>;
+  weatherData: Array<{ id: number; userId: number | null; locationKey: string; latitude: number; longitude: number; temperature: number; humidity: number; rainProbability: number; windSpeed: number; et0DailyMm: number; weatherCode: number; alertLevel: "none" | "advisory" | "warning" | "severe"; summary: string | null; source: "open-meteo" | "fallback"; fetchedAt: string }>;
+  marketPrices: Array<{ id: number; commodity: string; mandi: string; district: string | null; state: string | null; minPrice: number | null; maxPrice: number | null; modalPrice: number; changePct: number; arrivalDate: string | null; source: "ceda-agmarknet" | "data-gov-in" | "fallback"; recordedAt: string }>;
+  aiConversations: Array<{ id: number; userId: number; title: string; language: string; cropContext: string | null; plotId: number | null; createdAt: string; updatedAt: string }>;
+  aiMessages: Array<{ id: number; conversationId: number; userId: number; role: "user" | "assistant"; content: string; imageUrl: string | null; providerMode: string; createdAt: string }>;
+  irrigationSchedules: Array<{ id: number; userId: number; plotId: number; crop: string; growthStage: string; minMoistureThreshold: number; targetMoisture: number; preferredWindow: string; durationMinutes: number; autoHoldOnRain: boolean; pumpAuthorized: boolean; safetyMaxMoisture: number; isActive: boolean; lastTriggeredAt: string | null; createdAt: string; updatedAt: string }>;
+  irrigationHistory: Array<{ id: number; userId: number; plotId: number; scheduleId: number | null; method: "drip" | "sprinkler" | "flood" | "manual"; litersApplied: number; durationMinutes: number; triggeredBy: "farmer_manual" | "schedule" | "water_log"; moistureBefore: number | null; moistureAfter: number | null; status: "completed" | "cancelled" | "blocked_safety"; safetyNote: string | null; irrigatedAt: string }>;
+  cropRecommendations: Array<{ id: number; userId: number; plotId: number | null; category: "crop_selection" | "fertilizer" | "irrigation" | "pest" | "rotation"; crop: string; title: string; summary: string; detailsJson: string | null; confidence: number; source: string; createdAt: string }>;
+  notifications: Array<{ id: number; userId: number; category: "weather" | "disease" | "low_moisture" | "irrigation" | "market_price" | "harvest" | "sensor_connectivity" | "announcement"; severity: "info" | "warning" | "critical"; title: string; message: string; actionView: string | null; isRead: boolean; readAt: string | null; createdAt: string }>;
+  notificationLogs: Array<{ id: number; userId: number; channel: "sms" | "whatsapp"; status: "delivered" | "failed"; recipient: string; message: string; createdAt: string }>;
+  signInHistory: Array<{ id: number; userId: number; method: string; createdAt: string }>;
+  communityReports: Array<{ id: number; postId: number; reporterUserId: number; reason: string; status: "pending" | "dismissed" | "removed"; reviewedBy: number | null; createdAt: string; resolvedAt: string | null }>;
+  farmerFollows: Array<{ id: number; followerId: number; followingId: number; createdAt: string }>;
+  auditLogs: Array<{ id: number; userId: number | null; actorRole: string; action: string; resourceType: string; resourceId: string | null; status: "success" | "failure" | "blocked"; metadataJson: string | null; ipAddress: string | null; createdAt: string }>;
   tasks: Array<{ id: number; userId: number; plotId: number | null; cycleId: number | null; title: string; detail: string | null; dueDate: string; completedAt: string | null; status: "pending" | "completed"; createdAt: string }>;
-  expenses: Array<{ id: number; userId: number; plotId: number | null; category: string; label: string; amount: number; occurredAt: string }>;
+  expenses: Array<{ id: number; userId: number; plotId: number | null; category: string; label: string; amount: number; notes?: string | null; occurredAt: string }>;
   sales: Array<{ id: number; userId: number; plotId: number | null; crop: string; quantityKg: number; pricePerQuintal: number; totalAmount: number; soldAt: string }>;
-  cycles: Array<{ id: number; userId: number; plotId: number; crop: string; sowingDate: string; expectedHarvestDate: string; status: "planned" | "active" | "harvested"; scheduleCronTaskUid: string | null; createdAt: string }>;
-  diagnoses: Array<{ id: number; userId: number; plotName: string; crop: string; imageKey: string; likelyCondition: string; category: string; confidence: number; severity: string; explanation: string; needsAgronomist: number; createdAt: string }>;
+  cycles: Array<{ id: number; userId: number; plotId: number; crop: string; sowingDate: string; expectedHarvestDate: string; actualHarvestDate?: string | null; actualYieldQ?: number | null; notes?: string | null; status: "planned" | "active" | "harvested"; scheduleCronTaskUid: string | null; createdAt: string }>;
+  diagnoses: Array<{ id: number; userId: number; plotName: string; crop: string; imageKey: string; likelyCondition: string; category: string; confidence: number; severity: string; symptoms?: string | null; explanation: string; immediateActionsJson?: string | null; preventionStepsJson?: string | null; providerMode?: string | null; needsAgronomist: number; createdAt: string }>;
   reviews: Array<{ id: number; userId: number; imageKey: string; crop: string; aiCondition: string | null; aiConfidence: number | null; farmerNote: string | null; agronomistReply: string | null; repliedAt: string | null; readAt: string | null; status: "requested" | "assigned" | "resolved"; createdAt: string; updatedAt: string }>;
   announcements: Array<{ id: number; createdBy: number; title: string; message: string; ctaLabel: string; targetView: string; tone: "green" | "amber" | "blue"; status: "draft" | "published" | "archived"; targetCrop: string | null; targetLocation: string | null; publishAt: string; expireAt: string | null; translations: Array<{ language: "Kannada" | "Hindi"; title: string; message: string; ctaLabel: string }>; viewCount: number; ctaClickCount: number; updatedAt: string }>;
-  communityPosts: Array<{ id: number; userId: number; authorName: string; authorAvatarUrl: string | null; kind: "post" | "reel"; mediaType: "image" | "video"; mediaUrl: string; mediaKey: string; caption: string | null; createdAt: string; likedUserIds: number[] }>;
+  communityPosts: Array<{ id: number; userId: number; authorName: string; authorAvatarUrl: string | null; kind: "post" | "reel"; postType?: "photo" | "reel" | "question" | "knowledge" | "success_story"; cropTag?: string | null; mediaType: "image" | "video" | "none"; mediaUrl: string; mediaKey: string; caption: string | null; moderationStatus?: "active" | "flagged" | "removed"; createdAt: string; likedUserIds: number[] }>;
   communityComments: Array<{ id: number; postId: number; userId: number; authorName: string; body: string; createdAt: string }>;
   twinScenarios: Array<{ id: number; userId: number; plotName: string; baseCrop: string; scenarioName: string; params: Record<string, unknown>; results: Record<string, unknown>; createdAt: string }>;
   waterLogs: Array<{ id: number; userId: number; plotName: string; litersUsed: number; litersRecommended: number; method: "drip" | "sprinkler" | "flood"; loggedAt: string }>;
@@ -495,19 +782,61 @@ type FallbackStoreState = {
   completedTodayIds: Record<string, boolean>;
 };
 
+function createSeededCrops(now: string) {
+  return [
+    { id: 1, name: "Tomato", kannadaName: "ಟೊಮೆಟೊ", hindiName: "टमाटर", season: "Kharif / Rabi", durationDays: 105, idealMoistureMin: 38, idealMoistureMax: 72, idealPhMin: 6.0, idealPhMax: 7.2, idealTempMin: 18, idealTempMax: 30, waterNeedMm: 520, baseYieldQPerAcre: 95, benchmarkPricePerQ: 2450, isActive: true, createdAt: now, updatedAt: now },
+    { id: 2, name: "Ragi", kannadaName: "ರಾಗಿ", hindiName: "रागी", season: "Kharif", durationDays: 110, idealMoistureMin: 35, idealMoistureMax: 65, idealPhMin: 5.5, idealPhMax: 7.5, idealTempMin: 20, idealTempMax: 34, waterNeedMm: 340, baseYieldQPerAcre: 14, benchmarkPricePerQ: 3850, isActive: true, createdAt: now, updatedAt: now },
+    { id: 3, name: "Maize", kannadaName: "ಮೆಕ್ಕೆಜೋಳ", hindiName: "मक्का", season: "Kharif / Rabi", durationDays: 100, idealMoistureMin: 38, idealMoistureMax: 70, idealPhMin: 5.8, idealPhMax: 7.2, idealTempMin: 20, idealTempMax: 33, waterNeedMm: 460, baseYieldQPerAcre: 26, benchmarkPricePerQ: 2220, isActive: true, createdAt: now, updatedAt: now },
+    { id: 4, name: "Chilli", kannadaName: "ಮೆಣಸಿನಕಾಯಿ", hindiName: "मिर्च", season: "Kharif / Summer", durationDays: 150, idealMoistureMin: 40, idealMoistureMax: 70, idealPhMin: 6.0, idealPhMax: 7.3, idealTempMin: 20, idealTempMax: 32, waterNeedMm: 560, baseYieldQPerAcre: 22, benchmarkPricePerQ: 9800, isActive: true, createdAt: now, updatedAt: now },
+    { id: 5, name: "Onion", kannadaName: "ಈರುಳ್ಳಿ", hindiName: "प्याज़", season: "Rabi / Kharif", durationDays: 115, idealMoistureMin: 40, idealMoistureMax: 68, idealPhMin: 6.0, idealPhMax: 7.4, idealTempMin: 15, idealTempMax: 29, waterNeedMm: 440, baseYieldQPerAcre: 75, benchmarkPricePerQ: 2350, isActive: true, createdAt: now, updatedAt: now },
+    { id: 6, name: "Groundnut", kannadaName: "ಕಡಲೆಕಾಯಿ", hindiName: "मूंगफली", season: "Kharif", durationDays: 110, idealMoistureMin: 35, idealMoistureMax: 65, idealPhMin: 6.0, idealPhMax: 7.0, idealTempMin: 22, idealTempMax: 33, waterNeedMm: 410, baseYieldQPerAcre: 11, benchmarkPricePerQ: 6450, isActive: true, createdAt: now, updatedAt: now },
+  ];
+}
+
 function createSeededState(): FallbackStoreState {
   const now = new Date().toISOString();
   return {
     nextId: 100,
     users: [],
+    farmerProfiles: [
+      { id: 1, userId: 1, district: "Kolar", state: "Karnataka", primarySoilType: "Red loam", irrigationSource: "Drip + Borewell", totalAcres: 3, farmingExperienceYears: 8, preferredCrops: "Tomato, Ragi", createdAt: now, updatedAt: now },
+    ],
+    farms: [
+      { id: 1, userId: 1, name: "Sri Lakshmi Farm", location: "Hegganahalli, Kolar", district: "Kolar", state: "Karnataka", latitude: "13.135", longitude: "78.132", totalAcres: 3, soilType: "Red loam", waterSource: "Drip / Borewell", createdAt: now, updatedAt: now },
+    ],
     plots: [
-      { id: 1, userId: 1, name: "Plot A · Tomato", crop: "Tomato", areaAcres: 2, soilType: "Red loam", growthStage: "Flowering", latitude: "13.1362", longitude: "78.1302", ingestToken: "rytha_plot_a_token", createdAt: now, updatedAt: now },
-      { id: 2, userId: 1, name: "Plot B · Ragi", crop: "Ragi", areaAcres: 1, soilType: "Clay loam", growthStage: "Tillering", latitude: "13.1335", longitude: "78.1338", ingestToken: "rytha_plot_b_token", createdAt: now, updatedAt: now },
+      { id: 1, userId: 1, farmId: 1, name: "Plot A · Tomato", crop: "Tomato", areaAcres: 2, soilType: "Red loam", growthStage: "Flowering", irrigationMethod: "drip", latitude: "13.1362", longitude: "78.1302", boundaryGeoJson: null, ingestToken: "rytha_plot_a_token", createdAt: now, updatedAt: now },
+      { id: 2, userId: 1, farmId: 1, name: "Plot B · Ragi", crop: "Ragi", areaAcres: 1, soilType: "Clay loam", growthStage: "Tillering", irrigationMethod: "drip", latitude: "13.1335", longitude: "78.1338", boundaryGeoJson: null, ingestToken: "rytha_plot_b_token", createdAt: now, updatedAt: now },
+    ],
+    crops: createSeededCrops(now),
+    soilReadings: [
+      { id: 1, userId: 1, plotId: 1, nitrogenKgHa: 142, phosphorusKgHa: 46, potassiumKgHa: 192, ph: 6.7, ec: 0.42, organicCarbonPct: 0.68, moisturePct: 46, healthScore: 78, labName: "Kolar KVK Soil Lab (Demo Baseline)", source: "estimate", recordedAt: now },
+    ],
+    iotDevices: [
+      { id: 1, userId: 1, plotId: 1, deviceName: "ESP32 Soil Node #1 (Sim)", deviceType: "esp32", deviceToken: "rytha_dev_sim_node_1_token_abcdef123456", status: "online", batteryLevel: 90, firmwareVersion: "v2.1.0", isSimulated: true, lastSeenAt: now, createdAt: now, updatedAt: now },
+      { id: 2, userId: 1, plotId: 2, deviceName: "ESP32 Soil Node #2 (Sim)", deviceType: "soil_moisture", deviceToken: "rytha_dev_sim_node_2_token_abcdef123456", status: "online", batteryLevel: 84, firmwareVersion: "v2.1.0", isSimulated: true, lastSeenAt: now, createdAt: now, updatedAt: now },
     ],
     readings: [
-      { id: 1, userId: 1, plotId: 1, moisture: 46, temperature: 28, humidity: 65, battery: 90, source: "simulated", recordedAt: now },
-      { id: 2, userId: 1, plotId: 2, moisture: 58, temperature: 27, humidity: 64, battery: 84, source: "simulated", recordedAt: now },
+      { id: 1, userId: 1, plotId: 1, deviceId: 1, moisture: 46, temperature: 28, humidity: 65, waterLevel: 76, soilPh: 6.7, battery: 90, source: "simulated", recordedAt: now },
+      { id: 2, userId: 1, plotId: 2, deviceId: 2, moisture: 58, temperature: 27, humidity: 64, waterLevel: 82, soilPh: 6.8, battery: 84, source: "simulated", recordedAt: now },
     ],
+    weatherData: [],
+    marketPrices: [],
+    aiConversations: [],
+    aiMessages: [],
+    irrigationSchedules: [
+      { id: 1, userId: 1, plotId: 1, crop: "Tomato", growthStage: "Flowering", minMoistureThreshold: 38, targetMoisture: 55, preferredWindow: "06:00 - 07:30", durationMinutes: 35, autoHoldOnRain: true, pumpAuthorized: false, safetyMaxMoisture: 78, isActive: true, lastTriggeredAt: null, createdAt: now, updatedAt: now },
+    ],
+    irrigationHistory: [],
+    cropRecommendations: [],
+    notifications: [
+      { id: 1, userId: 1, category: "irrigation", severity: "info", title: "Demo Farm Connected", message: "Your simulated ESP32 nodes are active. Connect real hardware under IoT Sensors to stream live field telemetry.", actionView: "IoT sensors", isRead: false, readAt: null, createdAt: now },
+    ],
+    notificationLogs: [],
+    signInHistory: [],
+    communityReports: [],
+    farmerFollows: [],
+    auditLogs: [],
     tasks: [
       { id: 1, userId: 1, plotId: 1, cycleId: 1, title: "Inspect lower tomato leaves for early blight", detail: "Before 6:00 PM · Plot A", dueDate: now, completedAt: null, status: "pending", createdAt: now },
       { id: 2, userId: 1, plotId: 1, cycleId: 1, title: "Clean drip lateral filter", detail: "Maintenance · 20 min", dueDate: now, completedAt: now, status: "completed", createdAt: now },
@@ -638,6 +967,24 @@ export function getMemoryStore(): FallbackStoreState {
       const raw = fs.readFileSync(STORE_FILE, "utf8");
       const parsed = JSON.parse(raw) as FallbackStoreState;
       if (parsed && Array.isArray(parsed.plots)) {
+        parsed.farmerProfiles ??= [];
+        parsed.farms ??= [];
+        parsed.crops ??= createSeededCrops(new Date().toISOString());
+        parsed.soilReadings ??= [];
+        parsed.iotDevices ??= [];
+        parsed.weatherData ??= [];
+        parsed.marketPrices ??= [];
+        parsed.aiConversations ??= [];
+        parsed.aiMessages ??= [];
+        parsed.irrigationSchedules ??= [];
+        parsed.irrigationHistory ??= [];
+        parsed.cropRecommendations ??= [];
+        parsed.notifications ??= [];
+        parsed.notificationLogs ??= [];
+        parsed.signInHistory ??= [];
+        parsed.communityReports ??= [];
+        parsed.farmerFollows ??= [];
+        parsed.auditLogs ??= [];
         parsed.farmMemory ??= [];
         parsed.cooperatives ??= [];
         parsed.coopMembers ??= [];
@@ -681,12 +1028,22 @@ export function ensureUserDefaultPlotsInMemory(userId: number) {
   }
 }
 
-export async function pgGetOrUpsertUser(openId: string, name?: string | null, email?: string | null, loginMethod?: string | null): Promise<PgUser> {
+export async function pgGetOrUpsertUser(
+  openId: string,
+  name?: string | null,
+  email?: string | null,
+  loginMethod?: string | null,
+  options?: { passwordHash?: string | null; role?: "user" | "admin" }
+): Promise<PgUser> {
   const sql = await getPgSql();
   const cleanName = name?.trim() || "Farmer";
+  const resolvedRole: "user" | "admin" =
+    options?.role ?? (process.env.OWNER_OPEN_ID && openId === process.env.OWNER_OPEN_ID ? "admin" : "user");
   if (sql) {
     const existing = await sql<PgUser[]>`
-      SELECT id, open_id AS "openId", name, email, farm_location AS "farmLocation",
+      SELECT id, open_id AS "openId", name, email, password_hash AS "passwordHash",
+             reset_token_hash AS "resetTokenHash", reset_token_expires_at AS "resetTokenExpiresAt",
+             is_active AS "isActive", farm_location AS "farmLocation",
              preferred_language AS "preferredLanguage", avatar_url AS "avatarUrl",
              phone_number AS "phoneNumber", notification_channel AS "notificationChannel",
              login_method AS "loginMethod", role, created_at AS "createdAt",
@@ -694,13 +1051,15 @@ export async function pgGetOrUpsertUser(openId: string, name?: string | null, em
       FROM rytha_users WHERE open_id = ${openId} LIMIT 1
     `;
     if (existing[0]) {
-      await sql`UPDATE rytha_users SET last_signed_in = NOW(), name = COALESCE(${name ?? null}, name) WHERE id = ${existing[0].id}`;
+      await sql`UPDATE rytha_users SET last_signed_in = NOW(), name = COALESCE(${name ?? null}, name), password_hash = COALESCE(${options?.passwordHash ?? null}, password_hash) WHERE id = ${existing[0].id}`;
       return existing[0];
     }
     const inserted = await sql<PgUser[]>`
-      INSERT INTO rytha_users (open_id, name, email, login_method, role)
-      VALUES (${openId}, ${cleanName}, ${email ?? null}, ${loginMethod ?? "direct"}, 'admin')
-      RETURNING id, open_id AS "openId", name, email, farm_location AS "farmLocation",
+      INSERT INTO rytha_users (open_id, name, email, password_hash, login_method, role)
+      VALUES (${openId}, ${cleanName}, ${email ?? null}, ${options?.passwordHash ?? null}, ${loginMethod ?? "direct"}, ${resolvedRole})
+      RETURNING id, open_id AS "openId", name, email, password_hash AS "passwordHash",
+                reset_token_hash AS "resetTokenHash", reset_token_expires_at AS "resetTokenExpiresAt",
+                is_active AS "isActive", farm_location AS "farmLocation",
                 preferred_language AS "preferredLanguage", avatar_url AS "avatarUrl",
                 phone_number AS "phoneNumber", notification_channel AS "notificationChannel",
                 login_method AS "loginMethod", role, created_at AS "createdAt",
@@ -727,13 +1086,17 @@ export async function pgGetOrUpsertUser(openId: string, name?: string | null, em
       openId,
       name: cleanName,
       email: email ?? null,
+      passwordHash: options?.passwordHash ?? null,
+      resetTokenHash: null,
+      resetTokenExpiresAt: null,
+      isActive: true,
       farmLocation: "Kolar district, Karnataka",
       preferredLanguage: "English",
       avatarUrl: null,
       phoneNumber: null,
       notificationChannel: "in_app",
       loginMethod: loginMethod ?? "direct",
-      role: "admin",
+      role: resolvedRole,
       createdAt: now,
       updatedAt: now,
       lastSignedIn: now,
@@ -744,6 +1107,7 @@ export async function pgGetOrUpsertUser(openId: string, name?: string | null, em
   } else {
     user.lastSignedIn = now;
     if (name?.trim()) user.name = name.trim();
+    if (options?.passwordHash) user.passwordHash = options.passwordHash;
     saveMemoryStore();
   }
   return user;
@@ -753,7 +1117,9 @@ export async function pgGetUserByOpenId(openId: string): Promise<PgUser | undefi
   const sql = await getPgSql();
   if (sql) {
     const rows = await sql<PgUser[]>`
-      SELECT id, open_id AS "openId", name, email, farm_location AS "farmLocation",
+      SELECT id, open_id AS "openId", name, email, password_hash AS "passwordHash",
+             reset_token_hash AS "resetTokenHash", reset_token_expires_at AS "resetTokenExpiresAt",
+             is_active AS "isActive", farm_location AS "farmLocation",
              preferred_language AS "preferredLanguage", avatar_url AS "avatarUrl",
              phone_number AS "phoneNumber", notification_channel AS "notificationChannel",
              login_method AS "loginMethod", role, created_at AS "createdAt",
@@ -827,7 +1193,7 @@ export async function listWaterUsageLogs(userId: number): Promise<WaterUsageLogR
     `;
   }
   const store = getMemoryStore();
-  return store.waterLogs.filter((l) => l.userId === userId || l.userId === 1).slice(0, 30).map((l) => ({ ...l, loggedAt: new Date(l.loggedAt) }));
+  return store.waterLogs.filter((l) => l.userId === userId).slice(0, 30).map((l) => ({ ...l, loggedAt: new Date(l.loggedAt) }));
 }
 
 // Waste Exchange Listings & Inquiries
@@ -1358,10 +1724,12 @@ export async function getFarmTodayActions(userId: number): Promise<FarmTodayActi
   } else {
     ensureUserDefaultPlotsInMemory(userId);
     plots = store.plots.filter((p) => p.userId === userId);
-    readings = store.readings.filter((r) => r.userId === userId || r.userId === 1);
-    tasks = store.tasks.filter((t) => (t.userId === userId || t.userId === 1) && t.status === "pending");
-    cycles = store.cycles.filter((c) => (c.userId === userId || c.userId === 1) && c.status === "active");
+    readings = store.readings.filter((r) => r.userId === userId);
+    tasks = store.tasks.filter((t) => t.userId === userId && t.status === "pending");
+    cycles = store.cycles.filter((c) => c.userId === userId && c.status === "active");
   }
+
+  const todayKey = (id: string) => `${userId}:${id}`;
 
   for (const plot of plots) {
     const reading = readings.find((r) => r.plotId === plot.id);
@@ -1374,7 +1742,7 @@ export async function getFarmTodayActions(userId: number): Promise<FarmTodayActi
         reason: `Soil moisture is ${reading.moisture}%, below optimal ${plot.growthStage.toLowerCase()} threshold.`,
         plotName: plot.name,
         suggestedTime: "Within 4 hours",
-        completed: Boolean(store.completedTodayIds[id]),
+        completed: Boolean(store.completedTodayIds[todayKey(id)] ?? store.completedTodayIds[id]),
       });
     }
     if (reading && reading.humidity >= 72) {
@@ -1386,7 +1754,7 @@ export async function getFarmTodayActions(userId: number): Promise<FarmTodayActi
         reason: `Field humidity at ${reading.humidity}% increases fungal risk during ${plot.growthStage}.`,
         plotName: plot.name,
         suggestedTime: "Before 5:30 PM",
-        completed: Boolean(store.completedTodayIds[id]),
+        completed: Boolean(store.completedTodayIds[todayKey(id)] ?? store.completedTodayIds[id]),
       });
     }
   }
@@ -1403,7 +1771,7 @@ export async function getFarmTodayActions(userId: number): Promise<FarmTodayActi
         reason: daysLeft <= 0 ? `Harvest window reached.` : `Expected harvest in ${daysLeft} day(s).`,
         plotName: plot?.name ?? cycle.crop,
         suggestedTime: "This week",
-        completed: Boolean(store.completedTodayIds[id]),
+        completed: Boolean(store.completedTodayIds[todayKey(id)] ?? store.completedTodayIds[id]),
       });
     }
   }
@@ -1418,7 +1786,7 @@ export async function getFarmTodayActions(userId: number): Promise<FarmTodayActi
       reason: task.detail || "Scheduled farm plan action.",
       plotName: plot?.name ?? "General Farm",
       suggestedTime: "Today",
-      completed: Boolean(store.completedTodayIds[id]),
+      completed: Boolean(store.completedTodayIds[todayKey(id)] ?? store.completedTodayIds[id]),
       taskId: task.id,
     });
   }
@@ -1431,7 +1799,7 @@ export async function getFarmTodayActions(userId: number): Promise<FarmTodayActi
       reason: "All sensor thresholds are currently healthy.",
       plotName: plots[0]?.name ?? "Main Plot",
       suggestedTime: "Morning",
-      completed: Boolean(store.completedTodayIds["default-scout"]),
+      completed: Boolean(store.completedTodayIds[todayKey("default-scout")] ?? store.completedTodayIds["default-scout"]),
     });
   }
 
@@ -1441,7 +1809,7 @@ export async function getFarmTodayActions(userId: number): Promise<FarmTodayActi
 
 export async function markTodayActionDone(userId: number, actionId: string, taskId?: number): Promise<boolean> {
   const store = getMemoryStore();
-  store.completedTodayIds[actionId] = true;
+  store.completedTodayIds[`${userId}:${actionId}`] = true;
   saveMemoryStore();
   if (taskId) {
     const sql = await getPgSql();

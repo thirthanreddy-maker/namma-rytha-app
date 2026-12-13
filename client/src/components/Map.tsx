@@ -1,201 +1,171 @@
-/**
- * GOOGLE MAPS FRONTEND INTEGRATION - ESSENTIAL GUIDE
- *
- * USAGE FROM PARENT COMPONENT:
- * ======
- *
- * const mapRef = useRef<google.maps.Map | null>(null);
- *
- * <MapView
- *   initialCenter={{ lat: 40.7128, lng: -74.0060 }}
- *   initialZoom={15}
- *   onMapReady={(map) => {
- *     mapRef.current = map; // Store to control map from parent anytime, google map itself is in charge of the re-rendering, not react state.
- * </MapView>
- *
- * ======
- * Available Libraries and Core Features:
- * -------------------------------
- * 📍 MARKER (from `marker` library)
- * - Attaches to map using { map, position }
- * new google.maps.marker.AdvancedMarkerElement({
- *   map,
- *   position: { lat: 37.7749, lng: -122.4194 },
- *   title: "San Francisco",
- * });
- *
- * -------------------------------
- * 🏢 PLACES (from `places` library)
- * - Does not attach directly to map; use data with your map manually.
- * const place = new google.maps.places.Place({ id: PLACE_ID });
- * await place.fetchFields({ fields: ["displayName", "location"] });
- * map.setCenter(place.location);
- * new google.maps.marker.AdvancedMarkerElement({ map, position: place.location });
- *
- * -------------------------------
- * 🧭 GEOCODER (from `geocoding` library)
- * - Standalone service; manually apply results to map.
- * const geocoder = new google.maps.Geocoder();
- * geocoder.geocode({ address: "New York" }, (results, status) => {
- *   if (status === "OK" && results[0]) {
- *     map.setCenter(results[0].geometry.location);
- *     new google.maps.marker.AdvancedMarkerElement({
- *       map,
- *       position: results[0].geometry.location,
- *     });
- *   }
- * });
- *
- * -------------------------------
- * 📐 GEOMETRY (from `geometry` library)
- * - Pure utility functions; not attached to map.
- * const dist = google.maps.geometry.spherical.computeDistanceBetween(p1, p2);
- *
- * -------------------------------
- * 🛣️ ROUTES (from `routes` library)
- * - Combines DirectionsService (standalone) + DirectionsRenderer (map-attached)
- * const directionsService = new google.maps.DirectionsService();
- * const directionsRenderer = new google.maps.DirectionsRenderer({ map });
- * directionsService.route(
- *   { origin, destination, travelMode: "DRIVING" },
- *   (res, status) => status === "OK" && directionsRenderer.setDirections(res)
- * );
- *
- * -------------------------------
- * 🌦️ MAP LAYERS (attach directly to map)
- * - new google.maps.TrafficLayer().setMap(map);
- * - new google.maps.TransitLayer().setMap(map);
- * - new google.maps.BicyclingLayer().setMap(map);
- *
- * -------------------------------
- * ✅ SUMMARY
- * - “map-attached” → AdvancedMarkerElement, DirectionsRenderer, Layers.
- * - “standalone” → Geocoder, DirectionsService, DistanceMatrixService, ElevationService.
- * - “data-only” → Place, Geometry utilities.
- */
-
-/// <reference types="@types/google.maps" />
-
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { usePersistFn } from "@/hooks/usePersistFn";
 import { cn } from "@/lib/utils";
 
-declare global {
-  interface Window {
-    google?: typeof google;
-  }
+export interface MapPlotFeature {
+  id: number;
+  name: string;
+  crop: string;
+  growthStage?: string;
+  areaAcres?: number;
+  latitude?: string | null;
+  longitude?: string | null;
+  boundaryGeoJson?: string | null;
+  moisturePct?: number | null;
+  sensorSource?: string;
 }
 
-const API_KEY = import.meta.env.VITE_FRONTEND_FORGE_API_KEY;
-const FORGE_BASE_URL = import.meta.env.VITE_FRONTEND_FORGE_API_URL || "";
-const MAPS_PROXY_URL = FORGE_BASE_URL ? `${FORGE_BASE_URL}/v1/maps/proxy` : "";
-
-function loadMapScript() {
-  if (!API_KEY || !MAPS_PROXY_URL) {
-    return Promise.resolve(false);
-  }
-  return new Promise<boolean>((resolve) => {
-    const script = document.createElement("script");
-    script.src = `${MAPS_PROXY_URL}/maps/api/js?key=${API_KEY}&v=weekly&libraries=marker,places,geocoding,geometry,visualization`;
-    script.async = true;
-    script.crossOrigin = "anonymous";
-    script.onload = () => {
-      resolve(true);
-      script.remove();
-    };
-    script.onerror = () => {
-      resolve(false);
-      script.remove();
-    };
-    document.head.appendChild(script);
-  });
+export interface MapMandiMarker {
+  name: string;
+  lat: number;
+  lng: number;
+  priceText?: string;
 }
 
 interface MapViewProps {
   className?: string;
-  initialCenter?: google.maps.LatLngLiteral;
+  initialCenter?: { lat: number; lng: number };
   initialZoom?: number;
-  onMapReady?: (map: google.maps.Map) => void;
+  plots?: MapPlotFeature[];
+  markets?: MapMandiMarker[];
+  weatherBadge?: string;
+  onSelectPlot?: (plotId: number) => void;
+  onMapReady?: (map: unknown) => void;
 }
 
 export function MapView({
   className,
   initialCenter = { lat: 13.135, lng: 78.132 },
   initialZoom = 14,
-  onMapReady,
+  plots = [],
+  markets = [],
+  weatherBadge,
+  onSelectPlot,
 }: MapViewProps) {
   const mapContainer = useRef<HTMLDivElement>(null);
-  const map = useRef<google.maps.Map | null>(null);
   const leafletMap = useRef<L.Map | null>(null);
+  const layerGroup = useRef<L.LayerGroup | null>(null);
 
-  const init = usePersistFn(async () => {
+  useEffect(() => {
     if (!mapContainer.current) return;
-    const googleLoaded = await loadMapScript();
-    if (googleLoaded && window.google?.maps && mapContainer.current) {
-      map.current = new window.google.maps.Map(mapContainer.current, {
-        zoom: initialZoom,
-        center: initialCenter,
-        mapTypeControl: true,
-        fullscreenControl: true,
-        zoomControl: true,
-        streetViewControl: true,
-        mapId: "DEMO_MAP_ID",
-      });
-      if (onMapReady) {
-        onMapReady(map.current);
-      }
-      return;
-    }
-
-    // Fallback to open Esri World Imagery + OpenStreetMap Leaflet map without external proxy CORS errors
     if (leafletMap.current) {
       leafletMap.current.remove();
       leafletMap.current = null;
     }
+
     const lf = L.map(mapContainer.current, {
       center: [initialCenter.lat, initialCenter.lng],
       zoom: initialZoom,
       zoomControl: true,
       attributionControl: false,
     });
+
     L.tileLayer(
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-      { maxZoom: 18 }
+      { maxZoom: 18 },
     ).addTo(lf);
-    L.circle([initialCenter.lat + 0.001, initialCenter.lng - 0.002], {
-      radius: 110,
-      color: "#3f91b3",
-      fillColor: "#3f91b3",
-      fillOpacity: 0.25,
-      weight: 2,
-    })
-      .bindPopup("<strong>Plot A · Tomato</strong><br/>Moisture 46% · Flowering")
-      .addTo(lf);
-    L.circle([initialCenter.lat - 0.0015, initialCenter.lng + 0.0015], {
-      radius: 90,
-      color: "#58b7a0",
-      fillColor: "#58b7a0",
-      fillOpacity: 0.25,
-      weight: 2,
-    })
-      .bindPopup("<strong>Plot B · Ragi</strong><br/>Moisture 58% · Tillering")
-      .addTo(lf);
+
+    L.tileLayer(
+      "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+      { maxZoom: 18, opacity: 0.72 },
+    ).addTo(lf);
+
+    layerGroup.current = L.layerGroup().addTo(lf);
     leafletMap.current = lf;
-  });
+
+    return () => {
+      lf.remove();
+      leafletMap.current = null;
+      layerGroup.current = null;
+    };
+  }, [initialCenter.lat, initialCenter.lng, initialZoom]);
 
   useEffect(() => {
-    init();
-    return () => {
-      if (leafletMap.current) {
-        leafletMap.current.remove();
-        leafletMap.current = null;
-      }
-    };
-  }, [init]);
+    const lf = leafletMap.current;
+    const group = layerGroup.current;
+    if (!lf || !group) return;
+    group.clearLayers();
+
+    const bounds: Array<[number, number]> = [];
+
+    if (plots.length > 0) {
+      plots.forEach((plot, index) => {
+        const lat = Number(plot.latitude) || initialCenter.lat + (index === 0 ? 0.0012 : -0.0012 * index);
+        const lng = Number(plot.longitude) || initialCenter.lng + (index % 2 === 0 ? -0.0018 : 0.0018);
+        bounds.push([lat, lng]);
+
+        const moisture = plot.moisturePct;
+        const color = moisture == null ? "#16A34A" : moisture < 35 ? "#d97706" : moisture > 78 ? "#0284c7" : "#16A34A";
+
+        let renderedPolygon = false;
+        if (plot.boundaryGeoJson) {
+          try {
+            const parsed = JSON.parse(plot.boundaryGeoJson) as GeoJSON.GeoJsonObject;
+            L.geoJSON(parsed, {
+              style: { color, fillColor: color, fillOpacity: 0.28, weight: 2 },
+            })
+              .bindPopup(
+                `<strong>${plot.name}</strong><br/>Crop: ${plot.crop} (${plot.areaAcres ?? 1} ac)<br/>Moisture: ${moisture ?? "No reading"}%${weatherBadge ? `<br/>${weatherBadge}` : ""}`,
+              )
+              .on("click", () => onSelectPlot?.(plot.id))
+              .addTo(group);
+            renderedPolygon = true;
+          } catch {
+            // fallback to radius circle if geojson invalid
+          }
+        }
+
+        if (!renderedPolygon) {
+          const radius = Math.max(70, Math.min(260, Math.round(90 * Math.sqrt(plot.areaAcres || 1))));
+          L.circle([lat, lng], {
+            radius,
+            color,
+            fillColor: color,
+            fillOpacity: 0.28,
+            weight: 2,
+          })
+            .bindPopup(
+              `<strong>${plot.name}</strong><br/>${plot.crop} · ${plot.growthStage ?? "Active"} (${plot.areaAcres ?? 1} ac)<br/>Moisture: ${moisture !== null && moisture !== undefined ? `${moisture}% (${plot.sensorSource ?? "saved"})` : "No live sensor yet"}${weatherBadge ? `<br/>${weatherBadge}` : ""}`,
+            )
+            .on("click", () => onSelectPlot?.(plot.id))
+            .addTo(group);
+        }
+      });
+    } else {
+      L.circleMarker([initialCenter.lat, initialCenter.lng], {
+        radius: 10,
+        color: "#16A34A",
+        fillColor: "#DCFCE7",
+        fillOpacity: 0.85,
+        weight: 2,
+      })
+        .bindPopup(`<strong>Farm Location</strong><br/>${weatherBadge || "Add a plot in My Farm to pin its boundary"}`)
+        .addTo(group);
+    }
+
+    markets.forEach((m) => {
+      bounds.push([m.lat, m.lng]);
+      L.circleMarker([m.lat, m.lng], {
+        radius: 8,
+        color: "#795548",
+        fillColor: "#fef3c7",
+        fillOpacity: 0.95,
+        weight: 2,
+      })
+        .bindPopup(`<strong>${m.name}</strong>${m.priceText ? `<br/>${m.priceText}` : ""}`)
+        .addTo(group);
+    });
+
+    if (bounds.length > 1) {
+      lf.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+    }
+  }, [plots, markets, weatherBadge, initialCenter.lat, initialCenter.lng, onSelectPlot]);
 
   return (
-    <div ref={mapContainer} className={cn("relative isolate z-0 w-full h-full min-h-[280px] overflow-hidden", className)} />
+    <div
+      ref={mapContainer}
+      className={cn("relative isolate z-0 w-full h-full min-h-[280px] overflow-hidden rounded-xl", className)}
+    />
   );
 }

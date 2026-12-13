@@ -1,36 +1,36 @@
-import { useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type TouchEvent } from "react";
 import { createPortal } from "react-dom";
-import { useAuth } from "@/_core/hooks/useAuth";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
-  ArrowDownRight,
   ArrowUpRight,
   BarChart3,
   Bell,
   BookOpen,
-  Bug,
+  Bot,
   CalendarDays,
   Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   CircleAlert,
-  Clock3,
   CloudRain,
   CloudSun,
+  Download,
   Droplets,
+  Edit3,
   FlaskConical,
   Gauge,
   IndianRupee,
   Inbox,
-  Languages,
   Layers,
   Leaf,
-  LogIn,
-  Megaphone,
+  LogOut,
   MapPin,
-  MessageCircle,
+  Megaphone,
   Menu,
+  MessageCircle,
   Microscope,
   MoreHorizontal,
   Plus,
@@ -40,169 +40,137 @@ import {
   Satellite,
   ScanLine,
   Search,
+  Send,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Sprout,
   ThermometerSun,
+  Trash2,
   TrendingUp,
   Upload,
-  UsersRound,
   UserRound,
+  UsersRound,
   Volume2,
   WalletCards,
   Wheat,
+  Wind,
   X,
 } from "lucide-react";
-import { trpc } from "@/lib/trpc";
-import { toast as sonnerToast } from "sonner";
 import { useTranslation } from "react-i18next";
-import { changeAppLanguage, formatCurrency, formatDate, LANG_CODE_TO_NAME, normalizeLangCode, type AppLangName } from "@/i18n";
-import { useFarmLocation } from "@/hooks/useFarmLocation";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { toast as sonnerToast } from "sonner";
+import { useAuth } from "@/_core/hooks/useAuth";
+import AnnouncementsWorkspace from "@/components/AnnouncementsWorkspace";
+import CapstoneAdvancedViews from "@/components/CapstoneAdvancedViews";
+import CapstoneWorkspace from "@/components/CapstoneWorkspace";
+import CommunityWorkspace from "@/components/CommunityWorkspace";
+import FarmerProfile from "@/components/FarmerProfile";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { MapView } from "@/components/Map";
 import ThemeToggle from "@/components/ThemeToggle";
-import CapstoneWorkspace from "@/components/CapstoneWorkspace";
-import CapstoneAdvancedViews from "@/components/CapstoneAdvancedViews";
-import FarmerProfile from "@/components/FarmerProfile";
-import CommunityWorkspace from "@/components/CommunityWorkspace";
-import AnnouncementsWorkspace from "@/components/AnnouncementsWorkspace";
+import AiAssistantWorkspace from "@/components/features/AiAssistantWorkspace";
+import CooperativeWorkspace from "@/components/features/CooperativeWorkspace";
+import CropFailureWorkspace from "@/components/features/CropFailureWorkspace";
+import CropProfitSimulator from "@/components/features/CropProfitSimulator";
+import CropRotationWorkspace from "@/components/features/CropRotationWorkspace";
 import DigitalTwinWorkspace from "@/components/features/DigitalTwinWorkspace";
 import DiseaseRiskWorkspace from "@/components/features/DiseaseRiskWorkspace";
-import WaterBudgetPlanner from "@/components/features/WaterBudgetPlanner";
-import MandiNegotiationWorkspace from "@/components/features/MandiNegotiationWorkspace";
-import CropProfitSimulator from "@/components/features/CropProfitSimulator";
-import SatelliteHealthWorkspace from "@/components/features/SatelliteHealthWorkspace";
-import WasteExchangeWorkspace from "@/components/features/WasteExchangeWorkspace";
-import LocalIntelligenceWorkspace from "@/components/features/LocalIntelligenceWorkspace";
-import CropFailureWorkspace from "@/components/features/CropFailureWorkspace";
 import FarmMemoryWorkspace from "@/components/features/FarmMemoryWorkspace";
-import CropRotationWorkspace from "@/components/features/CropRotationWorkspace";
-import CooperativeWorkspace from "@/components/features/CooperativeWorkspace";
-import TraceabilityWorkspace from "@/components/features/TraceabilityWorkspace";
 import FinancialForecastWorkspace from "@/components/features/FinancialForecastWorkspace";
+import LocalIntelligenceWorkspace from "@/components/features/LocalIntelligenceWorkspace";
+import MandiNegotiationWorkspace from "@/components/features/MandiNegotiationWorkspace";
+import SatelliteHealthWorkspace from "@/components/features/SatelliteHealthWorkspace";
 import SensorDashboard from "@/components/features/SensorDashboard";
+import SoilHealthWorkspace from "@/components/features/SoilHealthWorkspace";
+import TraceabilityWorkspace from "@/components/features/TraceabilityWorkspace";
+import WasteExchangeWorkspace from "@/components/features/WasteExchangeWorkspace";
+import WaterBudgetPlanner from "@/components/features/WaterBudgetPlanner";
+import WeatherIntelWorkspace from "@/components/features/WeatherIntelWorkspace";
+import { useFarmLocation } from "@/hooks/useFarmLocation";
+import { useRealtime } from "@/hooks/useRealtime";
+import { changeAppLanguage, formatCurrency, formatDate, LANG_CODE_TO_NAME, normalizeLangCode, type AppLangName } from "@/i18n";
+import { trpc } from "@/lib/trpc";
 
 declare global {
   interface Window {
-    SpeechRecognition?: new () => { lang: string; interimResults: boolean; continuous: boolean; onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; start: () => void; stop: () => void };
+    SpeechRecognition?: new () => {
+      lang: string;
+      interimResults: boolean;
+      continuous: boolean;
+      onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+      stop: () => void;
+    };
     webkitSpeechRecognition?: Window["SpeechRecognition"];
   }
 }
 
+type NavGroup = "primary" | "advanced" | "ecosystem";
+
 const navItems = [
-  { label: "Overview", icon: Activity },
-  { label: "Digital Twin", icon: Layers },
-  { label: "My Farm", icon: Sprout },
-  { label: "Satellite health", icon: Satellite },
-  { label: "Irrigation", icon: Droplets },
-  { label: "IoT sensors", icon: Radio },
-  { label: "Soil health", icon: FlaskConical },
-  { label: "Diagnose crop", icon: ScanLine },
-  { label: "Crop rotation", icon: RefreshCw },
-  { label: "Failure analysis", icon: Microscope },
-  { label: "Market rates", icon: TrendingUp },
-  { label: "Profit planner", icon: WalletCards },
-  { label: "Financial forecast", icon: IndianRupee },
-  { label: "Farm memory", icon: BookOpen },
-  { label: "Cooperatives", icon: UsersRound },
-  { label: "Traceability", icon: ScanLine },
-  { label: "Waste exchange", icon: Recycle },
-  { label: "Local alerts", icon: Radio },
-  { label: "Announcements", icon: Megaphone },
-  { label: "Community", icon: MessageCircle },
-  { label: "Field lab", icon: Sprout },
-  { label: "Crop calendar", icon: CalendarDays },
-  { label: "Agronomist inbox", icon: UsersRound },
-  { label: "Admin insights", icon: BarChart3 },
-  { label: "Analytics", icon: BarChart3 },
-  { label: "Notifications", icon: Bell },
-  { label: "Profile", icon: UserRound },
-];
+  { label: "Overview", icon: Activity, group: "primary" as NavGroup },
+  { label: "My Farm", icon: Sprout, group: "primary" as NavGroup },
+  { label: "Crop calendar", icon: CalendarDays, group: "primary" as NavGroup },
+  { label: "IoT sensors", icon: Radio, group: "primary" as NavGroup },
+  { label: "Diagnose crop", icon: ScanLine, group: "primary" as NavGroup },
+  { label: "Weather Intelligence", icon: CloudSun, group: "primary" as NavGroup },
+  { label: "Market rates", icon: TrendingUp, group: "primary" as NavGroup },
+  { label: "Irrigation", icon: Droplets, group: "primary" as NavGroup },
+  { label: "Profit planner", icon: WalletCards, group: "primary" as NavGroup },
+  { label: "Community", icon: MessageCircle, group: "primary" as NavGroup },
+  { label: "Notifications", icon: Bell, group: "primary" as NavGroup },
+  { label: "Profile", icon: UserRound, group: "primary" as NavGroup },
 
-const copy = {
-  English: {
-    greeting: "Good morning, Ravi",
-    subtitle: "Here’s what your farm needs today.",
-    today: "Tuesday, 15 September 2026",
-    overview: "Overview",
-    weather: "Weather today",
-    advisory: "Farm advisory",
-    irrigate: "Irrigation",
-    soil: "Soil health",
-    diagnosis: "Crop diagnosis",
-    market: "Market rates",
-    profit: "Profit estimate",
-    viewDetails: "View details",
-    useVoice: "Listen to advice",
-  },
-  Kannada: {
-    greeting: "ಶುಭೋದಯ, ರವಿ",
-    subtitle: "ಇಂದು ನಿಮ್ಮ ಹೊಲಕ್ಕೆ ಬೇಕಾದ ಕೆಲಸಗಳು ಇಲ್ಲಿವೆ.",
-    today: "ಮಂಗಳವಾರ, 15 ಸೆಪ್ಟೆಂಬರ್ 2026",
-    overview: "ಅವಲೋಕನ",
-    weather: "ಇಂದಿನ ಹವಾಮಾನ",
-    advisory: "ಕೃಷಿ ಸಲಹೆ",
-    irrigate: "ನೀರಾವರಿ",
-    soil: "ಮಣ್ಣಿನ ಆರೋಗ್ಯ",
-    diagnosis: "ಬೆಳೆ ರೋಗ ಪರೀಕ್ಷೆ",
-    market: "ಮಾರುಕಟ್ಟೆ ದರ",
-    profit: "ಲಾಭದ ಅಂದಾಜು",
-    viewDetails: "ವಿವರಗಳನ್ನು ನೋಡಿ",
-    useVoice: "ಸಲಹೆ ಕೇಳಿ",
-  },
-  Hindi: {
-    greeting: "सुप्रभात, रवि",
-    subtitle: "आज आपके खेत के लिए जरूरी काम यहाँ हैं।",
-    today: "मंगलवार, 15 सितंबर 2026",
-    overview: "अवलोकन",
-    weather: "आज का मौसम",
-    advisory: "खेत की सलाह",
-    irrigate: "सिंचाई",
-    soil: "मिट्टी का स्वास्थ्य",
-    diagnosis: "फसल जांच",
-    market: "मंडी भाव",
-    profit: "लाभ का अनुमान",
-    viewDetails: "विवरण देखें",
-    useVoice: "सलाह सुनें",
-  },
-};
+  { label: "AI Assistant", icon: Bot, group: "advanced" as NavGroup },
+  { label: "Soil health", icon: FlaskConical, group: "advanced" as NavGroup },
+  { label: "Digital Twin", icon: Layers, group: "advanced" as NavGroup },
+  { label: "Satellite health", icon: Satellite, group: "advanced" as NavGroup },
+  { label: "Crop rotation", icon: RefreshCw, group: "advanced" as NavGroup },
+  { label: "Failure analysis", icon: Microscope, group: "advanced" as NavGroup },
+  { label: "Field lab", icon: Sprout, group: "advanced" as NavGroup },
 
-type Language = keyof typeof copy;
-type AssistantLanguage = Language | "Hindi" | "Telugu" | "Tamil";
+  { label: "Financial forecast", icon: IndianRupee, group: "ecosystem" as NavGroup },
+  { label: "Analytics", icon: BarChart3, group: "ecosystem" as NavGroup },
+  { label: "Farm memory", icon: BookOpen, group: "ecosystem" as NavGroup },
+  { label: "Cooperatives", icon: UsersRound, group: "ecosystem" as NavGroup },
+  { label: "Traceability", icon: ScanLine, group: "ecosystem" as NavGroup },
+  { label: "Waste exchange", icon: Recycle, group: "ecosystem" as NavGroup },
+  { label: "Local alerts", icon: Radio, group: "ecosystem" as NavGroup },
+  { label: "Announcements", icon: Megaphone, group: "ecosystem" as NavGroup },
+  { label: "Agronomist inbox", icon: UsersRound, group: "ecosystem" as NavGroup },
+  { label: "Admin insights", icon: ShieldCheck, group: "ecosystem" as NavGroup, adminOnly: true },
+] as const;
+
 type ViewName = (typeof navItems)[number]["label"];
-const SCROLL_STORAGE_KEY = "namma-rytha-dashboard-scroll";
-
-const marketRows = [
-  { crop: "Tomato", mandi: "Kolar APMC", price: "₹2,840", change: "+8.4%", trend: "up", distance: "18 km" },
-  { crop: "Tomato", mandi: "Bengaluru APMC", price: "₹2,610", change: "+4.1%", trend: "up", distance: "52 km" },
-  { crop: "Tomato", mandi: "Chikkaballapur", price: "₹2,480", change: "−1.6%", trend: "down", distance: "31 km" },
-];
-
-const initialTasks = [
-  { title: "Irrigate tomato plot", detail: "Before 6:00 PM · 35 min", icon: Droplets, tone: "blue", done: false },
-  { title: "Apply compost around plants", detail: "Due today · 2 bags", icon: Leaf, tone: "green", done: false },
-  { title: "Scout for leaf miner", detail: "Suggested after rain", icon: Bug, tone: "amber", done: false },
-];
-const plotOptions = ["Plot A · Tomato", "Plot B · Ragi"];
+type AssistantLanguage = "English" | "Kannada" | "Hindi" | "Telugu" | "Tamil";
 const cropStages = ["Seedling", "Flowering", "Fruiting", "Tillering"] as const;
 type CropName = "Tomato" | "Ragi";
 type CropStage = (typeof cropStages)[number];
 type Thresholds = Record<CropName, Record<CropStage, number>>;
-const defaultThresholds: Thresholds = { Tomato: { Seedling: 38, Flowering: 35, Fruiting: 40, Tillering: 35 }, Ragi: { Seedling: 35, Flowering: 40, Fruiting: 42, Tillering: 38 } };
+const defaultThresholds: Thresholds = {
+  Tomato: { Seedling: 38, Flowering: 35, Fruiting: 40, Tillering: 35 },
+  Ragi: { Seedling: 35, Flowering: 40, Fruiting: 42, Tillering: 38 },
+};
 const thresholdPresets: Array<{ name: string; crop: CropName; summary: string; values: Record<CropStage, number> }> = [
-  { name: "Tomato · balanced", crop: "Tomato", summary: "Recommended for flowering and fruiting in loamy soil", values: { Seedling: 38, Flowering: 35, Fruiting: 40, Tillering: 35 } },
-  { name: "Ragi · rainfed", crop: "Ragi", summary: "Conservative profile for rainfed plots", values: { Seedling: 35, Flowering: 40, Fruiting: 42, Tillering: 38 } },
+  { name: "Tomato · balanced", crop: "Tomato", summary: "Recommended for flowering & fruiting", values: { Seedling: 38, Flowering: 35, Fruiting: 40, Tillering: 35 } },
+  { name: "Ragi · rainfed", crop: "Ragi", summary: "Conservative rainfed threshold profile", values: { Seedling: 35, Flowering: 40, Fruiting: 42, Tillering: 38 } },
 ];
-const farmOverlays = {
-  weather: { label: "Weather", color: "#5b9bb5", detail: "28° · 40% rain" },
-  irrigation: { label: "Irrigation", color: "#3f91b3", detail: "46% soil moisture" },
-  soil: { label: "Soil sensors", color: "#a97219", detail: "72 / 100 health" },
-} as const;
-type OverlayName = keyof typeof farmOverlays;
+
+const EXPENSE_CATEGORIES = ["Seed", "Fertilizer", "Labour", "Irrigation", "Equipment", "Transportation"] as const;
+const CHART_COLORS = ["#14532D", "#16A34A", "#0284C7", "#EAB308", "#795548", "#7c3aed"];
+const SCROLL_STORAGE_KEY = "namma-rytha-dashboard-scroll";
+
+const NEARBY_MANDI_COORDS = [
+  { name: "Kolar APMC", lat: 13.136, lng: 78.129, distance: "18 km" },
+  { name: "Chikkaballapur Mandi", lat: 13.435, lng: 77.731, distance: "31 km" },
+  { name: "Bengaluru Binny Mill APMC", lat: 12.968, lng: 77.562, distance: "52 km" },
+];
 
 export default function Home() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { t: tr, i18n } = useTranslation([
     "common",
     "navigation",
@@ -219,73 +187,87 @@ export default function Home() {
   ]);
   const currentLangName: AppLangName = LANG_CODE_TO_NAME[normalizeLangCode(i18n.language)];
   const [activeView, setActiveView] = useState<ViewName>("Overview");
+  const [showMoreNav, setShowMoreNav] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [globalQuery, setGlobalQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [quickAiInput, setQuickAiInput] = useState("");
+  const [quickAiReply, setQuickAiReply] = useState<{ q: string; a: string; mode: string } | null>(null);
   const scrollPositions = useRef<Partial<Record<ViewName, number>>>({});
   const sidebarTouchStartX = useRef<number | null>(null);
   const edgeTouchStart = useRef<{ x: number; y: number } | null>(null);
-  const language: Language = currentLangName === "Kannada" || currentLangName === "Hindi" ? currentLangName : "English";
-  const setLanguage = (next: string) => { void changeAppLanguage(next); };
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const dragTargetRef = useRef<boolean>(false);
+
+  const realtimeStatus = useRealtime(Boolean(user), (ev) => {
+    const title = String(ev.payload?.title || "Farm update");
+    const msg = String(ev.payload?.message || ev.payload?.safetyNote || "New telemetry alert received");
+    sonnerToast.info(title, { description: msg });
+  });
+
   useEffect(() => {
     const url = new URL(window.location.href);
     if (url.searchParams.get("welcome") !== "1") return;
-    sonnerToast.success(`Welcome${user?.name ? `, ${user.name}` : ""}!`, { description: "Your farm workspace is ready for today." });
-    try { sessionStorage.removeItem("namma-rytha-oauth-attempts"); sessionStorage.removeItem("namma-rytha-oauth-pending"); } catch {}
+    sonnerToast.success(`Welcome${user?.name ? `, ${user.name}` : ""}!`, { description: "Your Namma Rytha smart agriculture workspace is live." });
     url.searchParams.delete("welcome");
     window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
   }, [user?.name]);
+
   const [showPlotModal, setShowPlotModal] = useState(false);
+  const [editingPlotId, setEditingPlotId] = useState<number | null>(null);
+  const [showFarmModal, setShowFarmModal] = useState(false);
+  const [farmDraft, setFarmDraft] = useState({ name: "", location: "", totalAcres: "2", soilType: "Red loam", waterSource: "Drip / Borewell" });
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [showSaleModal, setShowSaleModal] = useState(false);
   const [showDiagnosisModal, setShowDiagnosisModal] = useState(false);
   const [showSettingsPanel, setShowSettingsPanel] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantLanguage, setAssistantLanguage] = useState<AssistantLanguage>(currentLangName);
-  useEffect(() => {
-    setAssistantLanguage(currentLangName);
-  }, [currentLangName]);
+  useEffect(() => setAssistantLanguage(currentLangName), [currentLangName]);
   const [assistantMessages, setAssistantMessages] = useState<Array<{ role: "user" | "assistant"; text: string }>>([]);
   const [showPrintReport, setShowPrintReport] = useState(false);
   const [toast, setToast] = useState("");
-  const [tasks, setTasks] = useState<typeof initialTasks>(() => {
-    try {
-      const saved = localStorage.getItem("namma-rytha-tasks");
-      const parsed = saved ? JSON.parse(saved) : null;
-      return Array.isArray(parsed) && parsed.length > 0 ? parsed : initialTasks;
-    } catch {
-      return initialTasks;
-    }
+
+  const [customTask, setCustomTask] = useState({ title: "", detail: "", dueDate: new Date().toISOString().slice(0, 10) });
+  const [expenseDraft, setExpenseDraft] = useState({ category: "Seed", label: "", amount: "" });
+  const [saleDraft, setSaleDraft] = useState({ crop: "Tomato", quantityKg: "", pricePerQuintal: "" });
+  const [marketCommodity, setMarketCommodity] = useState("Tomato");
+  const [marketSearch, setMarketSearch] = useState("");
+
+  const [plotDraft, setPlotDraft] = useState({
+    name: "",
+    crop: "Tomato",
+    areaAcres: "1.5",
+    soilType: "Red loam",
+    growthStage: "Flowering",
+    irrigationMethod: "drip",
+    latitude: "",
+    longitude: "",
   });
-  const [customTask, setCustomTask] = useState({ title: "", detail: "" });
-  const [expenses, setExpenses] = useState<Array<{ label: string; amount: number }>>(() => {
-    try {
-      const saved = localStorage.getItem("namma-rytha-expenses");
-      return saved ? JSON.parse(saved) : [{ label: "Seed & nursery", amount: 8400 }, { label: "Fertilizer & crop care", amount: 14200 }, { label: "Labour", amount: 22000 }, { label: "Water & transport", amount: 20000 }];
-    } catch {
-      return [{ label: "Seed & nursery", amount: 8400 }, { label: "Fertilizer & crop care", amount: 14200 }, { label: "Labour", amount: 22000 }, { label: "Water & transport", amount: 20000 }];
-    }
-  });
-  const [expenseDraft, setExpenseDraft] = useState({ label: "", amount: "" });
-  const [diagnosisSubmitted, setDiagnosisSubmitted] = useState(false);
-  const [plotName, setPlotName] = useState("");
+
   const [diagnosisImage, setDiagnosisImage] = useState("");
   const [diagnosisVisualHints, setDiagnosisVisualHints] = useState<{ greenPct: number; yellowPct: number; brownSpotPct: number } | undefined>(undefined);
-  const [selectedPlot, setSelectedPlot] = useState(plotOptions[0]);
+  const [selectedPlot, setSelectedPlot] = useState("");
   const [showManualLocationModal, setShowManualLocationModal] = useState(false);
   const [manualLocationDraft, setManualLocationDraft] = useState("");
   const [dismissLocationBanner, setDismissLocationBanner] = useState(false);
-  const mapRef = useRef<google.maps.Map | null>(null);
-  const locationMarker = useRef<google.maps.marker.AdvancedMarkerElement | null>(null);
-  const overlayMarkers = useRef<Record<OverlayName, google.maps.marker.AdvancedMarkerElement[]>>({ weather: [], irrigation: [], soil: [] });
-  const overlayCircles = useRef<Record<OverlayName, google.maps.Circle[]>>({ weather: [], irrigation: [], soil: [] });
-  const moistureHeatmap = useRef<google.maps.visualization.HeatmapLayer | null>(null);
-  const [overlayVisibility, setOverlayVisibility] = useState<Record<OverlayName, boolean>>({ weather: true, irrigation: true, soil: true });
-  const [mapCropFilter, setMapCropFilter] = useState<"All crops" | CropName>("All crops");
-  const [sensorTooltip, setSensorTooltip] = useState<null | { crop: CropName; plot: string; moisture: number; temperature: number; health: number; updated: string; trend: number[] }>(null);
+
   const [settingsCrop, setSettingsCrop] = useState<CropName>("Tomato");
   const [settingsStage, setSettingsStage] = useState<CropStage>("Flowering");
-  const [thresholds, setThresholds] = useState<Thresholds>(() => { try { return JSON.parse(localStorage.getItem("namma-rytha-thresholds") || "null") || defaultThresholds; } catch { return defaultThresholds; } });
+  const [thresholds, setThresholds] = useState<Thresholds>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("namma-rytha-thresholds") || "null") || defaultThresholds;
+    } catch {
+      return defaultThresholds;
+    }
+  });
+  useEffect(() => {
+    localStorage.setItem("namma-rytha-thresholds", JSON.stringify(thresholds));
+  }, [thresholds]);
+
   const [diagnosisResult, setDiagnosisResult] = useState<null | {
     likelyCondition: string;
     category: string;
@@ -303,12 +285,12 @@ export default function Home() {
   }>(null);
   const [analysisStatus, setAnalysisStatus] = useState("Ready to analyze");
   const [reviewRequested, setReviewRequested] = useState(false);
+
   const trpcUtils = trpc.useUtils();
   const silentLocationSyncMut = trpc.auth.profile.useMutation({
-    onSuccess: (updatedUser) => {
-      trpcUtils.auth.me.setData(undefined, updatedUser);
-    },
+    onSuccess: (updatedUser) => trpcUtils.auth.me.setData(undefined, updatedUser),
   });
+
   const farmLocation = useFarmLocation({
     savedProfileLocation: user?.farmLocation ?? null,
     onPersistLocation: (formattedLocation) => {
@@ -321,109 +303,390 @@ export default function Home() {
     },
   });
   const liveLocation = farmLocation.effectiveCoords;
-  const [plotCrop, setPlotCrop] = useState("Tomato");
-  const [plotArea, setPlotArea] = useState("1");
+
   const [notificationPhone, setNotificationPhone] = useState("");
   const [notificationChannel, setNotificationChannel] = useState<"in_app" | "sms" | "whatsapp">("in_app");
   const [profileName, setProfileName] = useState("Farmer");
   const [profileLocation, setProfileLocation] = useState("");
   const [profileLanguage, setProfileLanguage] = useState<AppLangName>("English");
+
   useEffect(() => {
     if (!user || activeView !== "Profile") return;
     setProfileName(user.name ?? "Farmer");
-    setProfileLocation(
-      farmLocation.address?.formatted ||
-        user.farmLocation ||
-        "",
-    );
+    setProfileLocation(farmLocation.address?.formatted || user.farmLocation || "");
     setProfileLanguage(LANG_CODE_TO_NAME[normalizeLangCode(user.preferredLanguage)]);
     setNotificationPhone(user.phoneNumber ?? "");
     setNotificationChannel(user.notificationChannel ?? "in_app");
   }, [user, activeView, farmLocation.address?.formatted]);
-  const createPlotMutation = trpc.farm.plots.create.useMutation({ onSuccess: (plot) => { void trpcUtils.farm.plots.list.invalidate(); void trpcUtils.digitalTwin.overview.invalidate(); void trpcUtils.irrigationIntel.budgetPlan.invalidate(); void trpcUtils.satellite.insights.invalidate(); setShowPlotModal(false); if (plot.ingestToken) void navigator.clipboard?.writeText(plot.ingestToken); notify(`${plotName || "New plot"} saved. Device token copied for sensor setup.`); setPlotName(""); setPlotCrop("Tomato"); setPlotArea("1"); }, onError: (error) => notify(error.message) });
-  const notificationPreferencesMutation = trpc.farm.notifications.preferences.useMutation({ onSuccess: () => { void trpcUtils.auth.me.invalidate(); notify("Notification preferences saved."); }, onError: (error) => notify(error.message) });
-  const notificationTestMutation = trpc.farm.notifications.test.useMutation({ onSuccess: (result) => notify(result.message), onError: (error) => notify(error.message) });
-  const profileMutation = trpc.auth.profile.useMutation({ onSuccess: (updatedUser) => { trpcUtils.auth.me.setData(undefined, updatedUser); void changeAppLanguage(updatedUser.preferredLanguage); notify(tr("notifications:toasts.profileSaved")); }, onError: (error) => notify(error.message) });
-  const avatarMutation = trpc.auth.avatar.useMutation({ onSuccess: (updatedUser) => { trpcUtils.auth.me.setData(undefined, updatedUser); notify("Profile photo updated."); }, onError: (error) => notify(error.message) });
-  const alertHistoryQuery = trpc.auth.alertHistory.useQuery(undefined, { enabled: activeView === "Profile" && Boolean(user), refetchOnWindowFocus: false });
-  const signInHistoryQuery = trpc.auth.signInHistory.useQuery(undefined, { enabled: activeView === "Profile" && Boolean(user), refetchOnWindowFocus: false });
-  const alertRetryMutation = trpc.auth.alertRetry.useMutation({ onSuccess: (result) => { void alertHistoryQuery.refetch(); notify(result.message); }, onError: (error) => { void alertHistoryQuery.refetch(); notify(error.message); } });
+
+  const notify = (message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast(""), 3200);
+  };
+
+  // Queries
+  const plotsQuery = trpc.farm.plots.list.useQuery(undefined, { refetchOnWindowFocus: false });
+  const farmsQuery = trpc.farm.farms.list.useQuery(undefined, { refetchOnWindowFocus: false });
+  const devicesQuery = trpc.iot.devices.useQuery(undefined, { refetchInterval: 30_000 });
+  const readingsQuery = trpc.sensors.readings.useQuery(undefined, { refetchInterval: 30_000 });
+  const iotHistoryQuery = trpc.iot.history.useQuery({ timeframe: "7d" });
+  const tasksQuery = trpc.farm.planning.tasks.useQuery(undefined, { refetchOnWindowFocus: false });
+  const expensesQuery = trpc.farm.finance.expenses.useQuery(undefined, { refetchOnWindowFocus: false });
+  const salesQuery = trpc.farm.finance.sales.useQuery(undefined, { refetchOnWindowFocus: false });
+  const financeSummaryQuery = trpc.farm.finance.summary.useQuery(undefined, { refetchOnWindowFocus: false });
+  const cyclesQuery = trpc.farm.cycles.list.useQuery(undefined, { refetchOnWindowFocus: false });
+  const soilReadingsQuery = trpc.soil.readings.useQuery(undefined, { refetchOnWindowFocus: false });
+  const cropsCatalogQuery = trpc.crops.list.useQuery(undefined, { refetchOnWindowFocus: false });
+  const weatherInput = useMemo(() => ({ lat: liveLocation.lat, lng: liveLocation.lng }), [liveLocation.lat, liveLocation.lng]);
+  const weatherQuery = trpc.weather.current.useQuery(weatherInput, { refetchInterval: 5 * 60 * 1000 });
+  const marketQuery = trpc.market.current.useQuery({ commodity: marketCommodity });
+  const farmTodayQuery = trpc.dashboard.farmToday.useQuery(undefined, { refetchOnWindowFocus: false });
+  const inboxQuery = trpc.assistant.inbox.useQuery();
+  const notificationsQuery = trpc.notifications.list.useQuery();
+  const unreadNotifQuery = trpc.notifications.unreadCount.useQuery();
+  const waterBudgetQuery = trpc.irrigationIntel.budgetPlan.useQuery({ availableDailyLiters: 42000, lat: liveLocation.lat, lng: liveLocation.lng });
+  const schedulesQuery = trpc.irrigationIntel.schedules.useQuery();
+
+  const plots = plotsQuery.data ?? [];
+  const activePlotName = selectedPlot || plots[0]?.name || "Plot A · Tomato";
+  const activePlotObj = plots.find((p) => p.name === activePlotName) ?? plots[0];
+  const historyQuery = trpc.crop.history.useQuery({ plotName: activePlotName });
+
+  // Mutations
+  const createFarmMutation = trpc.farm.farms.create.useMutation({
+    onSuccess: () => {
+      void trpcUtils.farm.farms.list.invalidate();
+      setShowFarmModal(false);
+      setFarmDraft({ name: "", location: "", totalAcres: "2", soilType: "Red loam", waterSource: "Drip / Borewell" });
+      notify("Farm registered.");
+    },
+    onError: (e) => notify(e.message),
+  });
+
+  const createPlotMutation = trpc.farm.plots.create.useMutation({
+    onSuccess: (plot) => {
+      void trpcUtils.farm.plots.list.invalidate();
+      void trpcUtils.digitalTwin.overview.invalidate();
+      void trpcUtils.irrigationIntel.budgetPlan.invalidate();
+      setShowPlotModal(false);
+      if (plot.ingestToken) void navigator.clipboard?.writeText(plot.ingestToken);
+      notify(`${plot.name} saved. Sensor token copied.`);
+    },
+    onError: (e) => notify(e.message),
+  });
+
+  const updatePlotMutation = trpc.farm.plots.update.useMutation({
+    onSuccess: () => {
+      void trpcUtils.farm.plots.list.invalidate();
+      setShowPlotModal(false);
+      setEditingPlotId(null);
+      notify("Plot updated.");
+    },
+    onError: (e) => notify(e.message),
+  });
+
+  const deletePlotMutation = trpc.farm.plots.delete.useMutation({
+    onSuccess: () => {
+      void trpcUtils.farm.plots.list.invalidate();
+      notify("Plot removed.");
+    },
+    onError: (e) => notify(e.message),
+  });
+
+  const createTaskMutation = trpc.farm.planning.createTask.useMutation({
+    onSuccess: () => {
+      void trpcUtils.farm.planning.tasks.invalidate();
+      void trpcUtils.dashboard.farmToday.invalidate();
+      setCustomTask({ title: "", detail: "", dueDate: new Date().toISOString().slice(0, 10) });
+      setShowTaskModal(false);
+      notify("Task saved.");
+    },
+    onError: (e) => notify(e.message),
+  });
+
+  const completeTaskMutation = trpc.farm.planning.completeTask.useMutation({
+    onSuccess: () => {
+      void trpcUtils.farm.planning.tasks.invalidate();
+      void trpcUtils.dashboard.farmToday.invalidate();
+    },
+    onError: (e) => notify(e.message),
+  });
+
+  const addExpenseMutation = trpc.farm.finance.addExpense.useMutation({
+    onSuccess: () => {
+      void trpcUtils.farm.finance.expenses.invalidate();
+      void trpcUtils.farm.finance.summary.invalidate();
+      setExpenseDraft({ category: "Seed", label: "", amount: "" });
+      setShowExpenseModal(false);
+      notify("Expense saved.");
+    },
+    onError: (e) => notify(e.message),
+  });
+
+  const deleteExpenseMutation = trpc.farm.finance.deleteExpense.useMutation({
+    onSuccess: () => {
+      void trpcUtils.farm.finance.expenses.invalidate();
+      void trpcUtils.farm.finance.summary.invalidate();
+      notify("Expense removed.");
+    },
+  });
+
+  const addSaleMutation = trpc.farm.finance.addSale.useMutation({
+    onSuccess: () => {
+      void trpcUtils.farm.finance.sales.invalidate();
+      void trpcUtils.farm.finance.summary.invalidate();
+      setSaleDraft({ crop: "Tomato", quantityKg: "", pricePerQuintal: "" });
+      setShowSaleModal(false);
+      notify("Harvest sale recorded.");
+    },
+    onError: (e) => notify(e.message),
+  });
+
+  const deleteSaleMutation = trpc.farm.finance.deleteSale.useMutation({
+    onSuccess: () => {
+      void trpcUtils.farm.finance.sales.invalidate();
+      void trpcUtils.farm.finance.summary.invalidate();
+      notify("Sale removed.");
+    },
+  });
+
+  const saveScheduleQuickMut = trpc.irrigationIntel.saveSchedule.useMutation({
+    onSuccess: () => {
+      void trpcUtils.irrigationIntel.schedules.invalidate();
+      notify("Irrigation automation rule updated.");
+    },
+    onError: (e) => notify(e.message),
+  });
+
+  const markNotifReadMutation = trpc.notifications.markRead.useMutation({
+    onSuccess: () => {
+      void trpcUtils.notifications.list.invalidate();
+      void trpcUtils.notifications.unreadCount.invalidate();
+    },
+  });
+
+  const markTodayDoneMut = trpc.dashboard.markActionDone.useMutation({
+    onSuccess: () => {
+      void trpcUtils.dashboard.farmToday.invalidate();
+      void trpcUtils.farm.planning.tasks.invalidate();
+      notify("Action completed.");
+    },
+  });
+
+  const markInboxReadMutation = trpc.assistant.markRead.useMutation({ onSuccess: () => void trpcUtils.assistant.inbox.invalidate() });
+  const notificationPreferencesMutation = trpc.farm.notifications.preferences.useMutation({
+    onSuccess: () => {
+      void trpcUtils.auth.me.invalidate();
+      notify("Notification preferences saved.");
+    },
+    onError: (e) => notify(e.message),
+  });
+  const notificationTestMutation = trpc.farm.notifications.test.useMutation({ onSuccess: (r) => notify(r.message), onError: (e) => notify(e.message) });
+  const profileMutation = trpc.auth.profile.useMutation({
+    onSuccess: (updatedUser) => {
+      trpcUtils.auth.me.setData(undefined, updatedUser);
+      void changeAppLanguage(updatedUser.preferredLanguage);
+      notify(tr("notifications:toasts.profileSaved"));
+    },
+    onError: (e) => notify(e.message),
+  });
+  const avatarMutation = trpc.auth.avatar.useMutation({
+    onSuccess: (updatedUser) => {
+      trpcUtils.auth.me.setData(undefined, updatedUser);
+      notify("Profile photo updated.");
+    },
+    onError: (e) => notify(e.message),
+  });
+  const alertHistoryQuery = trpc.auth.alertHistory.useQuery(undefined, { enabled: activeView === "Profile" && Boolean(user) });
+  const signInHistoryQuery = trpc.auth.signInHistory.useQuery(undefined, { enabled: activeView === "Profile" && Boolean(user) });
+  const alertRetryMutation = trpc.auth.alertRetry.useMutation({
+    onSuccess: (r) => {
+      void alertHistoryQuery.refetch();
+      notify(r.message);
+    },
+    onError: (e) => notify(e.message),
+  });
+
   const diagnosisMutation = trpc.crop.diagnose.useMutation({
     onMutate: () => {
-      setAnalysisStatus("Uploading and securing your photo...");
+      setAnalysisStatus("Uploading crop photo and checking visual symptoms...");
       setReviewRequested(false);
     },
     onSuccess: (result) => {
       setDiagnosisResult(result);
-      setDiagnosisSubmitted(true);
       setAnalysisStatus("Analysis complete");
       void trpcUtils.crop.history.invalidate();
-      notify("AI crop check complete. Review the confidence and safety notes.");
+      void trpcUtils.notifications.list.invalidate();
+      notify("AI Crop Doctor assessment complete.");
     },
     onError: (error) => {
-      setAnalysisStatus("We could not complete the analysis");
+      setAnalysisStatus("Could not complete crop analysis");
       notify(error.message);
     },
   });
+
   const reviewMutation = trpc.crop.requestReview.useMutation({
     onSuccess: (result) => {
       setReviewRequested(true);
       notify(result.message);
     },
-    onError: (error) => notify(error.message),
+    onError: (e) => notify(e.message),
   });
-  const historyInput = useMemo(() => ({ plotName: selectedPlot }), [selectedPlot]);
-  const historyQuery = trpc.crop.history.useQuery(historyInput);
-  const weatherInput = useMemo(() => ({ lat: liveLocation.lat, lng: liveLocation.lng }), [liveLocation.lat, liveLocation.lng]);
-  const weatherQuery = trpc.weather.current.useQuery(weatherInput, { refetchInterval: 5 * 60 * 1000 });
-  const sensorHistoryQuery = trpc.sensors.moistureHistory.useQuery(weatherInput, { refetchInterval: 5 * 60 * 1000 });
-  const plotsQuery = trpc.farm.plots.list.useQuery(undefined, { refetchOnWindowFocus: false });
-  const farmTodayQuery = trpc.dashboard.farmToday.useQuery(undefined, { refetchOnWindowFocus: false });
-  const markTodayDoneMut = trpc.dashboard.markActionDone.useMutation({
-    onSuccess: () => {
-      void trpcUtils.dashboard.farmToday.invalidate();
-      void trpcUtils.farm.planning.tasks.invalidate();
-      notify("Action marked complete.");
+
+  const assistantMutation = trpc.assistant.ask.useMutation({
+    onSuccess: (result) => setAssistantMessages((current) => [...current, { role: "assistant", text: result.answer }]),
+    onError: (error) => setAssistantMessages((current) => [...current, { role: "assistant", text: error.message }]),
+  });
+
+  const quickOverviewAiMut = trpc.assistant.ask.useMutation({
+    onSuccess: (result, vars) => {
+      setQuickAiReply({ q: vars.question, a: result.answer, mode: result.providerMode });
+      setQuickAiInput("");
     },
-    onError: (error) => notify(error.message),
+    onError: (err) => notify(err.message),
   });
+
+  const audioMutation = trpc.assistant.transcribeAudio.useMutation();
+  const escalateMutation = trpc.assistant.escalate.useMutation({
+    onSuccess: (result) => setAssistantMessages((current) => [...current, { role: "assistant", text: result.message }]),
+    onError: (error) => setAssistantMessages((current) => [...current, { role: "assistant", text: error.message }]),
+  });
+
+  // Live computed farm telemetry & metrics
+  const latestReading = readingsQuery.data?.find((r) => (activePlotObj ? r.plotId === activePlotObj.id : true)) ?? readingsQuery.data?.[0];
+  const soilMoisture = latestReading?.moisture ?? 46;
+  const hasRealMoisture = Boolean(latestReading);
+  const selectedCrop: CropName = (activePlotObj?.crop === "Ragi" ? "Ragi" : "Tomato") as CropName;
+  const selectedStage: CropStage = cropStages.includes((activePlotObj?.growthStage ?? "") as CropStage)
+    ? (activePlotObj!.growthStage as CropStage)
+    : selectedCrop === "Tomato"
+      ? "Flowering"
+      : "Tillering";
+  const moistureThreshold = thresholds[selectedCrop]?.[selectedStage] ?? 38;
+  const targetMoisture = moistureThreshold + 15;
+  const rainProbability = weatherQuery.data?.rainProbability ?? 0;
+
+  const irrigationRecommendation =
+    soilMoisture < moistureThreshold
+      ? rainProbability >= 50
+        ? { status: "WAIT FOR RAIN", tone: "blue", title: "Hold irrigation for incoming rain", detail: `${soilMoisture}% moisture · ${rainProbability}% rain probability.` }
+        : { status: "IRRIGATE SOON", tone: "amber", title: "Irrigate within 4 hours", detail: `${soilMoisture}% moisture is below your ${moistureThreshold}% threshold.` }
+      : soilMoisture < targetMoisture && rainProbability >= 50
+        ? { status: "DELAY IRRIGATION", tone: "blue", title: "Hold irrigation for rain", detail: `${soilMoisture}% moisture steady with ${rainProbability}% rain likely.` }
+        : { status: "MOISTURE OK", tone: "green", title: "Soil moisture healthy", detail: `${soilMoisture}% moisture is inside the ${moistureThreshold}–${targetMoisture}% optimal range.` };
+
+  const tasksList = tasksQuery.data ?? [];
+  const completedTasks = tasksList.filter((task) => task.status === "completed").length;
+  const expensesList = expensesQuery.data ?? [];
+  const salesList = salesQuery.data ?? [];
+  const totalExpenses = financeSummaryQuery.data?.expenses ?? expensesList.reduce((s, e) => s + Number(e.amount || 0), 0);
+  const totalSales = financeSummaryQuery.data?.sales ?? salesList.reduce((s, x) => s + Number(x.totalAmount || 0), 0);
+  const netProfit = totalSales - totalExpenses;
+  const latestSoil = (soilReadingsQuery.data ?? [])[0] as Record<string, unknown> | undefined;
+  const soilHealthScore = latestSoil ? Number(latestSoil.healthScore) : null;
+  const activeCycles = (cyclesQuery.data ?? []).filter((c) => c.status === "active");
+  const devices = (devicesQuery.data ?? []) as Array<Record<string, unknown>>;
+  const onlineDevices = devices.filter((d) => d.status === "online").length;
+
+  const primaryCycle = activeCycles.find((c) => (activePlotObj ? c.plotId === activePlotObj.id : true)) ?? activeCycles[0];
+  const cycleProgress = primaryCycle
+    ? Math.min(
+        100,
+        Math.max(
+          8,
+          Math.round(
+            ((Date.now() - new Date(primaryCycle.sowingDate).getTime()) /
+              Math.max(86400_000, new Date(primaryCycle.expectedHarvestDate).getTime() - new Date(primaryCycle.sowingDate).getTime())) *
+              100,
+          ),
+        ),
+      )
+    : hasRealMoisture
+      ? Math.min(95, Math.max(45, soilMoisture + 28))
+      : 0;
+
+  const expectedRevenue = useMemo(() => {
+    if (totalSales > 0) return totalSales;
+    const est = waterBudgetQuery.data?.plan?.allocations?.reduce((acc, a) => {
+      const cropMeta = (cropsCatalogQuery.data ?? []).find((c: Record<string, unknown>) => String(c.name).toLowerCase() === a.crop.toLowerCase()) as Record<string, unknown> | undefined;
+      const yld = Number(cropMeta?.baseYieldQPerAcre ?? 25);
+      const prc = Number(cropMeta?.benchmarkPricePerQ ?? 2500);
+      return acc + a.areaAcres * yld * prc;
+    }, 0);
+    return Math.round(est ?? 0);
+  }, [totalSales, waterBudgetQuery.data, cropsCatalogQuery.data]);
+
   const farmerDisplayName = user?.name?.trim() || "Farmer";
   const farmerInitial = farmerDisplayName.charAt(0).toUpperCase();
   const farmerLocationDisplay = farmLocation.displayLocation;
-  const totalAcresDisplay = useMemo(() => {
-    const list = plotsQuery.data ?? [];
-    if (list.length === 0) return "2.4 acres";
-    const sum = list.reduce((acc, p) => acc + Number(p.areaAcres || 0), 0);
-    return `${Number(sum.toFixed(1))} acres · ${list.length} plot${list.length === 1 ? "" : "s"}`;
-  }, [plotsQuery.data]);
+  const totalAcresNumber = useMemo(() => Number(plots.reduce((acc, p) => acc + Number(p.areaAcres || 0), 0).toFixed(1)), [plots]);
+  const totalAcresDisplay = plots.length === 0 ? "0 acres" : `${totalAcresNumber} acres`;
+  const activePlotSchedule = (schedulesQuery.data ?? []).find((s: Record<string, unknown>) => Number(s.plotId) === activePlotObj?.id) as Record<string, unknown> | undefined;
+
   const todayFormatted = useMemo(
     () => formatDate(new Date(), i18n.language, { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
     [i18n.language],
   );
-  const inboxQuery = trpc.assistant.inbox.useQuery();
-  const markInboxReadMutation = trpc.assistant.markRead.useMutation({ onSuccess: () => void trpcUtils.assistant.inbox.invalidate() });
+
   const unreadInbox = Array.isArray(inboxQuery.data) ? inboxQuery.data.filter((item) => item.agronomistReply && !item.readAt).length : 0;
-  const soilMoisture = selectedPlot === plotOptions[0] ? 46 : 58;
-  const selectedCrop: CropName = selectedPlot.includes("Ragi") ? "Ragi" : "Tomato";
-  const selectedStage: CropStage = selectedCrop === "Tomato" ? "Flowering" : "Tillering";
-  const moistureThreshold = thresholds[selectedCrop][selectedStage];
-  const targetMoisture = moistureThreshold + 15;
-  const rainProbability = weatherQuery.data?.rainProbability ?? 40;
-  const irrigationRecommendation = soilMoisture < moistureThreshold
-    ? rainProbability >= 50 ? { status: "WAIT FOR RAIN", tone: "blue", title: "Rain may cover your irrigation", detail: `${soilMoisture}% moisture · ${rainProbability}% rain chance. Recheck the plot after the rain window.` } : { status: "IRRIGATE SOON", tone: "amber", title: "Irrigate this plot within 4 hours", detail: `${soilMoisture}% moisture is below your ${moistureThreshold}% threshold. Apply a short cycle and recheck tomorrow.` }
-    : soilMoisture < targetMoisture && rainProbability >= 50 ? { status: "DELAY IRRIGATION", tone: "blue", title: "Hold irrigation for now", detail: `${soilMoisture}% moisture is adequate and rain chance is ${rainProbability}%. Save water and reassess after the forecast window.` }
-    : { status: "MOISTURE OK", tone: "green", title: "No irrigation needed yet", detail: `${soilMoisture}% moisture is within the ${moistureThreshold}–${targetMoisture}% target range. Keep monitoring the plot sensor.` };
-  const assistantMutation = trpc.assistant.ask.useMutation({ onSuccess: (result) => setAssistantMessages((current) => [...current, { role: "assistant", text: result.answer }]), onError: (error) => setAssistantMessages((current) => [...current, { role: "assistant", text: error.message }]) });
-  const audioMutation = trpc.assistant.transcribeAudio.useMutation();
-  const escalateMutation = trpc.assistant.escalate.useMutation({ onSuccess: (result) => setAssistantMessages((current) => [...current, { role: "assistant", text: result.message }]), onError: (error) => setAssistantMessages((current) => [...current, { role: "assistant", text: error.message }]) });
-  const askAssistant = (question: string) => { const trimmed = question.trim(); if (!trimmed || assistantMutation.isPending) return; setAssistantMessages((current) => [...current, { role: "user", text: trimmed }]); assistantMutation.mutate({ question: trimmed, language: assistantLanguage, crop: selectedCrop, stage: selectedStage, soilMoisture, threshold: moistureThreshold, recommendation: irrigationRecommendation.detail, temperature: weatherQuery.data?.temperature ?? 28, rainProbability }); };
-  const escalateAssistant = (question: string) => { if (!question.trim() || escalateMutation.isPending) return; escalateMutation.mutate({ question: question.trim(), crop: selectedCrop, language: assistantLanguage }); };
-  const submitInboxRequest = (question: string, crop: string, imageDataUrl?: string) => { escalateMutation.mutate({ question, crop, language: assistantLanguage, imageDataUrl }); void inboxQuery.refetch(); };
-  const transcribeAudio = async (audioDataUrl: string) => { const result = await audioMutation.mutateAsync({ audioDataUrl, language: assistantLanguage }); return result.text; };
+  const unreadNotifs = (unreadNotifQuery.data?.unread ?? 0) + unreadInbox;
+
+  // Global search results
+  const searchResults = useMemo(() => {
+    const q = globalQuery.trim().toLowerCase();
+    if (!q) return [];
+    const matchedViews = navItems
+      .filter((item) => !("adminOnly" in item && item.adminOnly && user?.role !== "admin"))
+      .filter((item) => item.label.toLowerCase().includes(q) || tr(`navigation:items.${item.label}`).toLowerCase().includes(q))
+      .slice(0, 5)
+      .map((item) => ({ kind: "Module", label: tr(`navigation:items.${item.label}`), sub: item.label, action: () => goTo(item.label) }));
+    const matchedPlots = plots
+      .filter((p) => p.name.toLowerCase().includes(q) || p.crop.toLowerCase().includes(q))
+      .slice(0, 4)
+      .map((p) => ({
+        kind: "Plot",
+        label: p.name,
+        sub: `${p.crop} · ${p.areaAcres} acres`,
+        action: () => {
+          setSelectedPlot(p.name);
+          goTo("My Farm");
+        },
+      }));
+    return [...matchedViews, ...matchedPlots];
+  }, [globalQuery, plots, user?.role, tr]);
+
+  const askAssistant = (question: string) => {
+    const trimmed = question.trim();
+    if (!trimmed || assistantMutation.isPending) return;
+    setAssistantMessages((current) => [...current, { role: "user", text: trimmed }]);
+    assistantMutation.mutate({
+      question: trimmed,
+      language: assistantLanguage,
+      crop: activePlotObj?.crop || selectedCrop,
+      stage: activePlotObj?.growthStage || selectedStage,
+      soilMoisture,
+      threshold: moistureThreshold,
+      recommendation: irrigationRecommendation.detail,
+      temperature: weatherQuery.data?.temperature ?? 28,
+      rainProbability,
+    });
+  };
+  const escalateAssistant = (question: string) => {
+    if (!question.trim() || escalateMutation.isPending) return;
+    escalateMutation.mutate({ question: question.trim(), crop: activePlotObj?.crop || selectedCrop, language: assistantLanguage });
+  };
+  const submitInboxRequest = (question: string, crop: string, imageDataUrl?: string) => {
+    escalateMutation.mutate({ question, crop, language: assistantLanguage, imageDataUrl });
+    void inboxQuery.refetch();
+  };
+  const transcribeAudio = async (audioDataUrl: string) => {
+    const result = await audioMutation.mutateAsync({ audioDataUrl, language: assistantLanguage });
+    return result.text;
+  };
 
   useEffect(() => {
     if (!diagnosisMutation.isPending) return;
-    const statuses = ["Uploading and securing your photo...", "Checking leaf shape and visible symptoms...", "Comparing against crop health patterns...", "Preparing simple next steps..."];
+    const statuses = ["Uploading crop photo...", "Detecting foliar lesions & chlorosis...", "Computing symptom confidence...", "Drafting prevention & treatment steps..."];
     let index = 0;
     setAnalysisStatus(statuses[index]);
     const timer = window.setInterval(() => {
@@ -434,107 +697,53 @@ export default function Home() {
   }, [diagnosisMutation.isPending]);
 
   useEffect(() => {
-    if (locationMarker.current) locationMarker.current.position = liveLocation;
-    if (mapRef.current && !farmLocation.isFallbackCoords) {
-      mapRef.current.panTo(liveLocation);
-    }
-  }, [liveLocation, farmLocation.isFallbackCoords]);
-
-  useEffect(() => {
-    localStorage.setItem("namma-rytha-thresholds", JSON.stringify(thresholds));
-  }, [thresholds]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    (Object.keys(farmOverlays) as OverlayName[]).forEach((name) => {
-      overlayMarkers.current[name].forEach((marker, index) => { const cropMatches = name === "weather" || mapCropFilter === "All crops" || (mapCropFilter === "Tomato" ? index === 0 : index === 1); marker.map = overlayVisibility[name] && cropMatches ? map : null; });
-      overlayCircles.current[name].forEach((circle, index) => { const cropMatches = name === "weather" || mapCropFilter === "All crops" || (mapCropFilter === "Tomato" ? index === 0 : index === 1); circle.setMap(overlayVisibility[name] && cropMatches ? map : null); });
-    });
-    if (moistureHeatmap.current && "setMap" in moistureHeatmap.current) {
-      (moistureHeatmap.current as unknown as { setMap: (m: google.maps.Map | null) => void }).setMap(overlayVisibility.soil ? map : null);
-    }
-  }, [overlayVisibility, mapCropFilter]);
-
-  const setupMapOverlays = (map: google.maps.Map) => {
-    if (!window.google?.maps) return;
-    const points: Record<OverlayName, Array<{ lat: number; lng: number; title: string; radius: number }>> = {
-      weather: [{ lat: liveLocation.lat + 0.003, lng: liveLocation.lng + 0.002, title: `Weather station · ${weatherQuery.data?.temperature ?? 28}° · ${rainProbability}% rain`, radius: 420 }],
-      irrigation: [{ lat: liveLocation.lat + 0.001, lng: liveLocation.lng - 0.002, title: "Plot A irrigation · soil moisture 46%", radius: 105 }, { lat: liveLocation.lat - 0.0015, lng: liveLocation.lng + 0.0015, title: "Plot B irrigation · soil moisture 58%", radius: 90 }],
-      soil: [{ lat: liveLocation.lat - 0.002, lng: liveLocation.lng - 0.001, title: "Plot A soil sensor · health 72/100", radius: 125 }, { lat: liveLocation.lat - 0.0025, lng: liveLocation.lng + 0.002, title: "Plot B soil sensor · health 74/100", radius: 105 }],
-    };
-    (Object.keys(points) as OverlayName[]).forEach((name) => {
-      const color = farmOverlays[name].color;
-      overlayMarkers.current[name] = points[name].map((point, index) => { const marker = new google.maps.marker.AdvancedMarkerElement({ map, position: point, title: point.title }); if (name === "soil") google.maps.event.addListener(marker, "click", () => { const plot = index === 0 ? "Plot A · Tomato" : "Plot B · Ragi"; const live = sensorHistoryQuery.data?.plots[plot]; setSensorTooltip({ crop: index === 0 ? "Tomato" : "Ragi", plot, moisture: live?.moisture ?? (index === 0 ? 46 : 58), temperature: weatherQuery.data?.temperature ?? 28, health: index === 0 ? 72 : 74, updated: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), trend: live?.values ?? (index === 0 ? [58, 53, 55, 49, 46, 50, 46] : [62, 60, 57, 55, 58, 56, 58]) }); }); return marker; });
-      overlayCircles.current[name] = points[name].map((point) => new google.maps.Circle({ map, center: point, radius: point.radius, fillColor: color, fillOpacity: name === "weather" ? 0.08 : 0.15, strokeColor: color, strokeOpacity: 0.55, strokeWeight: 1.5 }));
-    });
-    const HeatmapCtor = google.maps.visualization?.HeatmapLayer as unknown as (new (opts: Record<string, unknown>) => google.maps.visualization.HeatmapLayer) | undefined;
-    if (HeatmapCtor) {
-      moistureHeatmap.current = new HeatmapCtor({ map, data: points.soil.map((point, index) => ({ location: new google.maps.LatLng(point.lat, point.lng), weight: index === 0 ? 0.46 : 0.58 })), radius: 55, opacity: 0.72, gradient: ["rgba(0, 0, 255, 0)", "#2e86ab", "#58b7a0", "#f2c14e", "#e4572e"] });
-    }
-  };
-
-  const t = copy[language];
-  const completedTasks = useMemo(() => tasks.filter((task) => task.done).length, [tasks]);
-
-  const notify = (message: string) => {
-    setToast(message);
-    window.setTimeout(() => setToast(""), 2800);
-  };
-
-  const speakAdvice = () => {
-    const advice = irrigationRecommendation.status === "IRRIGATE SOON" ? "Your tomato plot is dry. Irrigate within four hours and check the soil tomorrow." : irrigationRecommendation.status === "WAIT FOR RAIN" ? "Rain is likely. Hold irrigation and check the plot after the rain." : "Your soil moisture is healthy. No irrigation is needed yet.";
-    if (!window.speechSynthesis) { notify("Voice playback is not supported in this browser."); return; }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(advice);
-    utterance.lang = language === "Kannada" ? "kn-IN" : language === "Hindi" ? "hi-IN" : "en-IN";
-    utterance.rate = 0.9;
-    window.speechSynthesis.speak(utterance);
-    notify("Reading your farm advice aloud.");
-  };
-
-  const goTo = (view: ViewName) => {
-    scrollPositions.current[activeView] = window.scrollY;
-    try { sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(scrollPositions.current)); } catch { /* Storage can be unavailable in private browsing. */ }
-    setActiveView(view);
-    setSidebarOpen(false);
-  };
-
-  const resetScrollPositions = () => {
-    scrollPositions.current = {};
-    try { sessionStorage.removeItem(SCROLL_STORAGE_KEY); } catch { /* Ignore unavailable storage. */ }
-    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-    notify("Saved section positions reset.");
-  };
-
-  useEffect(() => {
     try {
       const saved = sessionStorage.getItem(SCROLL_STORAGE_KEY);
       if (saved) scrollPositions.current = JSON.parse(saved) as Partial<Record<ViewName, number>>;
-    } catch { /* Ignore malformed or unavailable session storage. */ }
+    } catch {}
   }, []);
 
   useEffect(() => {
     const position = scrollPositions.current[activeView] ?? 0;
     const frame = window.requestAnimationFrame(() => window.scrollTo({ top: position, left: 0, behavior: "auto" }));
-    const persistCurrentPosition = () => {
-      scrollPositions.current[activeView] = window.scrollY;
-      try { sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(scrollPositions.current)); } catch { /* Ignore unavailable storage. */ }
-    };
-    window.addEventListener("scroll", persistCurrentPosition, { passive: true });
     return () => {
       window.cancelAnimationFrame(frame);
-      persistCurrentPosition();
-      window.removeEventListener("scroll", persistCurrentPosition);
+      scrollPositions.current[activeView] = window.scrollY;
+      try {
+        sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(scrollPositions.current));
+      } catch {}
     };
   }, [activeView]);
 
-  useEffect(() => {
-    if (!sidebarOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = previousOverflow; };
-  }, [sidebarOpen]);
+  const speakAdvice = () => {
+    if (!window.speechSynthesis) {
+      notify("Voice playback unavailable.");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(`${irrigationRecommendation.title}. ${irrigationRecommendation.detail}`);
+    utterance.lang = currentLangName === "Kannada" ? "kn-IN" : currentLangName === "Hindi" ? "hi-IN" : "en-IN";
+    utterance.rate = 0.92;
+    window.speechSynthesis.speak(utterance);
+    notify("Reading advisory aloud.");
+  };
+
+  const goTo = (view: ViewName) => {
+    scrollPositions.current[activeView] = window.scrollY;
+    setActiveView(view);
+    setSidebarOpen(false);
+    setSearchFocused(false);
+    setGlobalQuery("");
+  };
+
+  const resetScrollPositions = () => {
+    scrollPositions.current = {};
+    try {
+      sessionStorage.removeItem(SCROLL_STORAGE_KEY);
+    } catch {}
+    window.scrollTo({ top: 0, left: 0 });
+    notify("Saved scroll positions reset.");
+  };
 
   const handleSidebarTouchStart = (event: TouchEvent<HTMLElement>) => {
     sidebarTouchStartX.current = event.touches[0]?.clientX ?? null;
@@ -545,9 +754,11 @@ export default function Home() {
     sidebarTouchStartX.current = null;
     if (startX !== null && endX !== undefined && startX - endX > 60) setSidebarOpen(false);
   };
-
   const handleShellTouchStart = (event: TouchEvent<HTMLElement>) => {
-    if (sidebarOpen || window.innerWidth > 960) { edgeTouchStart.current = null; return; }
+    if (sidebarOpen || window.innerWidth > 960) {
+      edgeTouchStart.current = null;
+      return;
+    }
     const touch = event.touches[0];
     edgeTouchStart.current = touch && touch.clientX <= 28 ? { x: touch.clientX, y: touch.clientY } : null;
   };
@@ -556,183 +767,576 @@ export default function Home() {
     edgeTouchStart.current = null;
     const touch = event.changedTouches[0];
     if (!start || !touch || sidebarOpen || window.innerWidth > 960) return;
-    const deltaX = touch.clientX - start.x;
-    const deltaY = Math.abs(touch.clientY - start.y);
-    if (deltaX > 60 && deltaX > deltaY) setSidebarOpen(true);
+    if (touch.clientX - start.x > 60 && touch.clientX - start.x > Math.abs(touch.clientY - start.y)) setSidebarOpen(true);
   };
 
-  const toggleTask = (index: number) => {
-    setTasks((current: any[]) => {
-      const updated = current.map((task, i) => (i === index ? { ...task, done: !task.done } : task));
-      try { localStorage.setItem("namma-rytha-tasks", JSON.stringify(updated)); } catch {}
-      return updated;
-    });
+  const exportFinanceCsv = () => {
+    const header = "Type,Category/Crop,Description,Amount(INR),Date\n";
+    const expRows = expensesList.map((e) => `Expense,${e.category},"${e.label.replace(/"/g, "'")}",${e.amount},${new Date(e.occurredAt).toISOString().slice(0, 10)}`);
+    const saleRows = salesList.map((s) => `Sale,${s.crop},${s.quantityKg} kg @ ₹${s.pricePerQuintal}/q,${s.totalAmount},${new Date(s.soldAt).toISOString().slice(0, 10)}`);
+    const csv = header + [...expRows, ...saleRows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `namma-rytha-finance-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify("Downloaded CSV financial ledger.");
   };
-  const addTask = () => {
-    if (!customTask.title.trim()) return;
-    setTasks((current: any[]) => {
-      const updated = [...current, { title: customTask.title.trim(), detail: customTask.detail.trim() || "Added to your farm plan", icon: CalendarDays, tone: "purple", done: false }];
-      try { localStorage.setItem("namma-rytha-tasks", JSON.stringify(updated)); } catch {}
-      return updated;
-    });
-    setCustomTask({ title: "", detail: "" });
-    setShowTaskModal(false);
-    notify("Task added to your farm plan.");
-  };
-  const addExpense = () => {
-    const amount = Number(expenseDraft.amount);
-    if (!expenseDraft.label.trim() || !amount) return;
-    setExpenses((current) => {
-      const updated = [...current, { label: expenseDraft.label.trim(), amount }];
-      try { localStorage.setItem("namma-rytha-expenses", JSON.stringify(updated)); } catch {}
-      return updated;
-    });
-    setExpenseDraft({ label: "", amount: "" });
-    setShowExpenseModal(false);
-    notify("Expense added to your profit plan.");
-  };
+
+  const marketRecords = marketQuery.data?.records ?? [];
+  const filteredMarketRecords = marketRecords.filter(
+    (r) =>
+      !marketSearch.trim() ||
+      r.mandi.toLowerCase().includes(marketSearch.toLowerCase()) ||
+      r.commodity.toLowerCase().includes(marketSearch.toLowerCase()),
+  );
+  const marketHistorySeries = (marketQuery.data?.history ?? []).slice(0, 12).reverse().map((h: Record<string, unknown>) => ({
+    date: new Date(String(h.recordedAt || Date.now())).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }),
+    modalPrice: Number(h.modalPrice || 0),
+    mandi: String(h.mandi || ""),
+  }));
+
+  const expenseBreakdownData = useMemo(() => {
+    const byCat: Record<string, number> = {};
+    for (const e of expensesList) byCat[e.category] = (byCat[e.category] ?? 0) + Number(e.amount || 0);
+    return Object.entries(byCat).map(([name, value]) => ({ name, value }));
+  }, [expensesList]);
+
+  const mapPlotFeatures = useMemo(
+    () =>
+      plots.map((p) => {
+        const r = readingsQuery.data?.find((x) => x.plotId === p.id);
+        return {
+          id: p.id,
+          name: p.name,
+          crop: p.crop,
+          growthStage: p.growthStage,
+          areaAcres: Number(p.areaAcres || 1),
+          latitude: p.latitude,
+          longitude: p.longitude,
+          boundaryGeoJson: p.boundaryGeoJson,
+          moisturePct: r?.moisture ?? null,
+          sensorSource: r ? (r.source === "sensor" ? "Hardware sensor" : "Simulated") : "Pending",
+        };
+      }),
+    [plots, readingsQuery.data],
+  );
+
+  const mapMarketMarkers = useMemo(
+    () =>
+      NEARBY_MANDI_COORDS.map((m) => {
+        const matched = marketRecords.find((r) => r.mandi.toLowerCase().includes(m.name.split(" ")[0]!.toLowerCase()));
+        return {
+          name: m.name,
+          lat: m.lat,
+          lng: m.lng,
+          priceText: matched ? `${matched.commodity}: ₹${matched.modalPrice.toLocaleString("en-IN")}/q` : m.distance,
+        };
+      }),
+    [marketRecords],
+  );
+
+  // Semicircular SVG arc helper (Radius 64)
+  const gaugeRadius = 62;
+  const gaugeCircumference = Math.PI * gaugeRadius;
+  const gaugeDashOffset = gaugeCircumference - (cycleProgress / 100) * gaugeCircumference;
+
+  // Segmented soil health bar count (36 discrete vertical ticks green->amber->red)
+  const totalTicks = 32;
+  const activeTickIndex = soilHealthScore !== null ? Math.round((soilHealthScore / 100) * totalTicks) : 0;
 
   const renderOverview = () => (
     <>
-      <section className="hero-grid">
-        <div className="hero-card">
-          <div className="hero-orbit orbit-one" />
-          <div className="hero-orbit orbit-two" />
-          <div className="hero-content">
-            <div className="eyebrow light"><span className="live-dot" /> {tr("dashboard:hero.pulseLive")}</div>
-            <h1>{tr("dashboard:hero.greeting", { name: farmerDisplayName })}</h1>
-            <p>{tr("dashboard:hero.subtitle")}</p>
-            <div className="hero-meta">
-              <MapPin size={15} />
-              <span>{farmerLocationDisplay}</span>
-              <button
-                type="button"
-                className="hero-location-refresh"
-                onClick={() => void farmLocation.refreshLocation({ force: true })}
-                disabled={farmLocation.loading}
-                title="Refresh GPS location"
-                aria-label="Refresh GPS location"
-              >
-                <RefreshCw size={12} className={farmLocation.loading ? "spin" : ""} />
-              </button>
-              <span>· {totalAcresDisplay}</span>
-              <span className="meta-divider" />
-              <span>{todayFormatted}</span>
-            </div>
-            <button className="hero-button" onClick={speakAdvice}><Volume2 size={16} /> {tr("dashboard:hero.listenAdvice")}</button>
-          </div>
-          <div className="hero-weather">
-            <CloudSun size={43} strokeWidth={1.6} />
-            <strong>{weatherQuery.data?.temperature ?? 28}°</strong>
-            <span>{rainProbability >= 50 ? tr("dashboard:hero.rainExpected") : tr("dashboard:hero.partlyCloudy")}</span>
-            <small>{tr("dashboard:hero.rainHumidity", { rain: rainProbability, humidity: weatherQuery.data?.humidity ?? 68 })}</small>
-          </div>
+      {/* 1. Welcome Banner & Quick Actions */}
+      <div className="welcome-header-bar">
+        <div className="welcome-title-wrap">
+          <h1>{tr("dashboard:hero.greeting", { name: farmerDisplayName })}</h1>
+          <p>
+            {farmerLocationDisplay} · {todayFormatted} ·{" "}
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => void farmLocation.refreshLocation({ force: true })}
+              style={{ fontSize: 12 }}
+            >
+              <RefreshCw size={11} className={farmLocation.loading ? "spin" : ""} /> Refresh GPS
+            </button>
+          </p>
         </div>
-        <div className="priority-card">
-          <div className="card-heading"><div><span className="eyebrow">{tr("dashboard:hero.attentionNeeded")}</span><h3>{tr("dashboard:hero.protectCropTitle")}</h3></div><CircleAlert className="alert-icon" size={23} /></div>
-          <p>{tr("dashboard:hero.protectCropBody")}</p>
-          <div className="priority-footer"><span><Clock3 size={14} /> {tr("dashboard:hero.recommendedBy")}</span><button onClick={() => goTo("Diagnose crop")}>{tr("dashboard:hero.inspectCrop")} <ChevronRight size={15} /></button></div>
+
+        <div className="quick-action-strip">
+          <button type="button" className="qa-btn primary" onClick={() => setShowDiagnosisModal(true)}>
+            <Camera size={14} /> Scan Crop
+          </button>
+          <button type="button" className="qa-btn" onClick={() => { setEditingPlotId(null); setShowPlotModal(true); }}>
+            <Plus size={14} /> Add Plot
+          </button>
+          <button type="button" className="qa-btn" onClick={() => setShowExpenseModal(true)}>
+            <WalletCards size={14} /> Log Expense
+          </button>
+          <button type="button" className="qa-btn" onClick={speakAdvice}>
+            <Volume2 size={14} /> Listen Advice
+          </button>
         </div>
-      </section>
+      </div>
 
       {farmLocation.error && !dismissLocationBanner && (
-        <div className="location-alert-bar" role="status">
+        <div className="location-alert-bar" role="status" style={{ marginBottom: 14 }}>
           <CircleAlert size={16} />
           <span>{farmLocation.error}</span>
           <div className="location-alert-actions">
-            <button type="button" className="tiny-button" onClick={() => void farmLocation.refreshLocation({ force: true })}>
-              <RefreshCw size={12} /> Retry GPS
-            </button>
-            <button
-              type="button"
-              className="tiny-button"
-              onClick={() => {
-                setManualLocationDraft(farmLocation.displayLocation.startsWith("Detecting") || farmLocation.displayLocation.startsWith("Location") ? "" : farmLocation.displayLocation);
-                setShowManualLocationModal(true);
-              }}
-            >
-              Set manually
-            </button>
-            <button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setDismissLocationBanner(true)}>
-              <X size={13} />
-            </button>
+            <button type="button" className="tiny-button" onClick={() => void farmLocation.refreshLocation({ force: true })}>Retry GPS</button>
+            <button type="button" className="tiny-button" onClick={() => setShowManualLocationModal(true)}>Set manually</button>
+            <button type="button" className="icon-button" onClick={() => setDismissLocationBanner(true)}><X size={13} /></button>
           </div>
         </div>
       )}
 
-      <section className="metric-grid">
-        <MetricCard icon={Droplets} label={tr("dashboard:metrics.waterSaved")} value="1,240 L" note={tr("dashboard:metrics.waterSavedNote")} trend="up" tone="blue" />
-        <MetricCard icon={IndianRupee} label={tr("dashboard:metrics.expectedValue")} value="₹1.84L" note={tr("dashboard:metrics.expectedValueNote")} trend="up" tone="green" />
-        <MetricCard icon={Gauge} label={tr("dashboard:metrics.soilScore")} value="72 / 100" note={tr("dashboard:metrics.soilScoreNote")} trend="neutral" tone="amber" />
-        <MetricCard icon={ShieldCheck} label={tr("dashboard:metrics.cropHealth")} value={tr("dashboard:metrics.healthy")} note={tr("dashboard:metrics.lastChecked")} trend="neutral" tone="purple" />
+      {/* 2. Top 4 SaaS KPI Summary Cards */}
+      <section className="metric-grid" style={{ marginTop: 0 }}>
+        <MetricCard
+          icon={MapPin}
+          label="Total Land Area"
+          value={totalAcresDisplay}
+          note={`${plots.length} plot(s) across ${farmsQuery.data?.length ?? 0} farm(s)`}
+          trend="up"
+          tone="green"
+        />
+        <MetricCard
+          icon={Sprout}
+          label="Active Crops"
+          value={`${activeCycles.length || plots.length} Crops`}
+          note={plots.map((p) => p.crop).filter((v, i, a) => a.indexOf(v) === i).slice(0, 3).join(", ") || "Add first crop cycle"}
+          trend="up"
+          tone="blue"
+        />
+        <MetricCard
+          icon={ShieldCheck}
+          label="Farm Health"
+          value={soilHealthScore !== null ? `${soilHealthScore}%` : hasRealMoisture ? `${soilMoisture}%` : "No Reading"}
+          note={soilHealthScore !== null ? `Soil NPK index · pH ${String(latestSoil?.ph ?? "-")}` : latestReading ? `Moisture ${latestReading.source}` : "Log soil lab or IoT data"}
+          trend="neutral"
+          tone="amber"
+        />
+        <MetricCard
+          icon={IndianRupee}
+          label={totalSales > 0 ? "Recorded Revenue" : "Est. Crop Value"}
+          value={formatCurrency(expectedRevenue, i18n.language)}
+          note={totalSales > 0 ? `Net P&L ${formatCurrency(netProfit, i18n.language)}` : `Modeled from crop catalog (${plots.length} plots)`}
+          trend={netProfit >= 0 ? "up" : "neutral"}
+          tone="purple"
+        />
       </section>
 
-      <section className="panel today-actions-panel">
-        <div className="panel-title">
-          <div>
-            <span className="eyebrow">{tr("dashboard:farmToday.eyebrow")}</span>
-            <h3>{tr("dashboard:farmToday.title")}</h3>
-          </div>
-          <span className="status-pill green">{tr("dashboard:farmToday.pendingCount", { count: (farmTodayQuery.data ?? []).filter((a) => !a.completed).length })}</span>
-        </div>
-        <div className="today-actions-list">
-          {(farmTodayQuery.data ?? []).map((action) => (
-            <div key={action.id} className={`today-action-card ${action.completed ? "is-done" : ""}`}>
-              <div className="today-action-row">
-                <span className={`today-action-priority ${action.priority}`}>{tr(`dashboard:farmToday.priorities.${action.priority}`)}</span>
-                <div className="today-action-copy">
-                  <strong>{action.activity}</strong>
-                  <small>{action.plotName} · {action.suggestedTime}</small>
-                  <p>{action.reason}</p>
+      {/* 3. Main Precision Bento Command Center (Reference #1 Inspired!) */}
+      <section className="bento-command-grid">
+        {/* Left Telemetry & Weather Stack */}
+        <div className="bento-left-stack">
+          {/* Weather Intelligence Split Card */}
+          <div className="bento-card">
+            <div className="bento-weather-split">
+              <div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: "var(--muted-foreground)" }}>
+                    {rainProbability >= 50 ? "Rain Expected" : "Partly Cloudy"}
+                  </span>
+                  <button type="button" className="text-button" onClick={() => goTo("Weather Intelligence")} style={{ fontSize: 11 }}>
+                    7-day outlook <ArrowUpRight size={12} />
+                  </button>
                 </div>
-                <button
-                  className={action.completed ? "secondary-button" : "primary-button"}
-                  disabled={action.completed || markTodayDoneMut.isPending}
-                  onClick={() => markTodayDoneMut.mutate({ actionId: action.id, taskId: action.taskId })}
-                >
-                  <Check size={14} /> {action.completed ? tr("common:done") : tr("common:markDone")}
-                </button>
+                <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "10px 0 4px" }}>
+                  <CloudSun size={42} color="#EAB308" />
+                  <strong style={{ fontSize: 38, letterSpacing: "-1.5px", fontFamily: "Manrope" }}>
+                    {weatherQuery.data?.temperature ?? "--"}°C
+                  </strong>
+                </div>
+                <small style={{ fontSize: 11, color: "var(--muted-foreground)" }}>
+                  Rain chance: <strong>{rainProbability}%</strong> · {weatherQuery.data?.source === "live" ? "Live Open-Meteo" : "Cached"}
+                </small>
+              </div>
+
+              <div className="bento-pill-stats">
+                <div className="bento-pill-metric">
+                  <span><ThermometerSun size={13} color="#16A34A" /> Temperature</span>
+                  <strong>{weatherQuery.data?.temperature ?? "--"} °C</strong>
+                </div>
+                <div className="bento-pill-metric">
+                  <span><Wind size={13} color="#0284C7" /> Wind</span>
+                  <strong>{weatherQuery.data?.windSpeed ?? "--"} km/h</strong>
+                </div>
+                <div className="bento-pill-metric">
+                  <span><Droplets size={13} color="#14532D" /> Humidity</span>
+                  <strong>{weatherQuery.data?.humidity ?? "--"} %</strong>
+                </div>
               </div>
             </div>
-          ))}
-        </div>
-      </section>
-
-      <div className="section-row"><div><span className="eyebrow">{tr("dashboard:day.eyebrow")}</span><h2>{tr("dashboard:day.title")}</h2></div><button className="text-button" onClick={() => goTo("My Farm")}>{tr("dashboard:day.openPlan")} <ArrowUpRight size={15} /></button></div>
-      <section className="content-grid">
-        <div className="panel task-panel">
-          <div className="panel-title"><div><h3>{tr("dashboard:day.todaysPlan")}</h3><p>{tr("dashboard:day.actionsComplete", { done: completedTasks, total: tasks.length })}</p></div><span className="progress-ring">{tasks.length > 0 ? Math.round((completedTasks / tasks.length) * 100) : 0}%</span></div>
-          <div className="task-list">
-            {tasks.map((task, index) => <button className={`task-row ${task.done ? "is-done" : ""}`} key={task.title} onClick={() => toggleTask(index)}><span className={`task-icon ${task.tone}`}><task.icon size={18} /></span><span className="task-copy"><strong>{task.title}</strong><small>{task.detail}</small></span><span className="task-check">{task.done ? <Check size={15} /> : <ChevronRight size={17} />}</span></button>)}
           </div>
-          <button className="panel-link" onClick={() => setShowTaskModal(true)}>{tr("dashboard:day.addTask")} <Plus size={14} /></button>
+
+          {/* Dual Monitoring Cards */}
+          <div className="bento-dual-grid">
+            <div className="bento-card" style={{ cursor: "pointer" }} onClick={() => goTo("IoT sensors")}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--muted-foreground)", fontSize: 12, fontWeight: 600 }}>
+                <Droplets size={14} color="#16A34A" /> Live Soil Moisture
+              </div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 10 }}>
+                <strong style={{ fontSize: 28, fontFamily: "Manrope" }}>{hasRealMoisture ? `${soilMoisture}%` : "--"}</strong>
+                <span className="micro-tag">{latestReading ? (latestReading.source === "sensor" ? "Hardware" : "Simulated") : "Offline"}</span>
+              </div>
+            </div>
+
+            <div className="bento-card" style={{ cursor: "pointer" }} onClick={() => goTo("IoT sensors")}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--muted-foreground)", fontSize: 12, fontWeight: 600 }}>
+                <Radio size={14} color="#0284C7" /> IoT Connectivity
+              </div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 10 }}>
+                <strong style={{ fontSize: 28, fontFamily: "Manrope" }}>{onlineDevices} / {devices.length}</strong>
+                <span className="micro-tag">Online Nodes</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Segmented Soil Nutrient Balance Bar */}
+          <div className="bento-card" style={{ cursor: "pointer" }} onClick={() => goTo("Soil health")}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div>
+                <strong style={{ fontSize: 14 }}>Soil Nutrient Status &amp; NPK Balance</strong>
+                <div style={{ fontSize: 11, color: "var(--muted-foreground)" }}>
+                  {latestSoil ? `N:${String(latestSoil.nitrogenKgHa)} P:${String(latestSoil.phosphorusKgHa)} K:${String(latestSoil.potassiumKgHa)} kg/ha · pH ${String(latestSoil.ph)}` : "Log latest NPK & pH reading to compute real score"}
+                </div>
+              </div>
+              <span className={`pill-badge ${soilHealthScore !== null && soilHealthScore >= 70 ? "" : "is-warn"}`}>
+                {soilHealthScore !== null ? (soilHealthScore >= 75 ? "Optimal" : "Needs NPK") : "Not Tested"}
+              </span>
+            </div>
+            <div className="segmented-bar-wrap" aria-label="Soil health bar">
+              {Array.from({ length: totalTicks }, (_, i) => {
+                const pct = i / totalTicks;
+                const color = pct < 0.3 ? "#DC2626" : pct < 0.6 ? "#EAB308" : "#16A34A";
+                const filled = soilHealthScore !== null ? i < activeTickIndex : false;
+                return (
+                  <span
+                    key={i}
+                    className="segmented-bar-step"
+                    style={{
+                      background: filled ? color : "rgba(100, 116, 139, 0.16)",
+                      opacity: filled ? 1 : 0.45,
+                    }}
+                  />
+                );
+              })}
+            </div>
+          </div>
         </div>
-        <div className="panel weather-panel">
-          <div className="panel-title"><div><h3>{tr("dashboard:day.weatherTitle")}</h3><p>{tr("dashboard:day.weatherSub", { location: farmerLocationDisplay })}</p></div><CloudRain size={22} className="muted-icon" /></div>
-          <div className="temperature-row"><div><strong>{weatherQuery.data?.temperature ?? 28}°</strong><span>{tr("dashboard:day.feelsLike", { temp: (weatherQuery.data?.temperature ?? 28) + 2 })}</span></div><div className="rain-chip"><CloudRain size={16} /> {tr("dashboard:day.rainChance", { rain: rainProbability })}</div></div>
-          <div className="forecast-row"><Forecast day={tr("dashboard:day.now")} temp={`${weatherQuery.data?.temperature ?? 28}°`} icon={CloudSun} active /><Forecast day="3 PM" temp="29°" icon={CloudSun} /><Forecast day="6 PM" temp="25°" icon={CloudRain} /><Forecast day="9 PM" temp="23°" icon={CloudRain} /><Forecast day="12 AM" temp="22°" icon={CloudRain} /></div>
-          <div className="weather-note"><ThermometerSun size={16} /><span>{tr("dashboard:day.goodWindow")}</span></div>
+
+        {/* Right Interactive Satellite Field Viewport with Floating Dark HUD Overlay */}
+        <div className="bento-map-viewport">
+          <MapView
+            className="h-full min-h-[390px]"
+            initialCenter={liveLocation}
+            initialZoom={14}
+            plots={mapPlotFeatures}
+            markets={mapMarketMarkers}
+            weatherBadge={`${weatherQuery.data?.temperature ?? 28}°C · ${rainProbability}% rain`}
+            onSelectPlot={(id) => {
+              const found = plots.find((p) => p.id === id);
+              if (found) setSelectedPlot(found.name);
+            }}
+          />
+
+          <div className="map-hud-controls">
+            {plots.slice(0, 3).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className={`map-hud-chip ${activePlotObj?.id === p.id ? "is-active" : ""}`}
+                onClick={() => setSelectedPlot(p.name)}
+              >
+                {p.crop}
+              </button>
+            ))}
+            <button type="button" className="map-hud-chip" onClick={() => goTo("My Farm")}>Full Map</button>
+          </div>
+
+          <div className="map-hud-glass">
+            <span className="micro-tag" style={{ background: "rgba(132, 204, 22, 0.2)", color: "#bef264", marginBottom: 6 }}>
+              ACTIVE PLOT TELEMETRY
+            </span>
+            <h4>{activePlotObj?.name ?? "No plot registered"}</h4>
+            <div className="map-hud-dates">
+              <div>
+                <small>Sowing Date</small>
+                <strong>{primaryCycle ? formatDate(primaryCycle.sowingDate, i18n.language, { day: "2-digit", month: "short", year: "2-digit" }) : "Not set"}</strong>
+              </div>
+              <div>
+                <small>Target Harvest</small>
+                <strong>{primaryCycle ? formatDate(primaryCycle.expectedHarvestDate, i18n.language, { day: "2-digit", month: "short", year: "2-digit" }) : "Not set"}</strong>
+              </div>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11 }}>
+              <span>Crop / Canopy Readiness</span>
+              <strong>{cycleProgress}%</strong>
+            </div>
+            <div className="map-hud-progress"><span style={{ width: `${cycleProgress}%` }} /></div>
+            <div className="map-hud-log">
+              <div><span>Temperature</span><strong>{latestReading?.temperature ?? weatherQuery.data?.temperature ?? "--"} °C</strong></div>
+              <div><span>Humidity</span><strong>{latestReading?.humidity ?? weatherQuery.data?.humidity ?? "--"} %</strong></div>
+              <div><span>Soil Moisture</span><strong>{hasRealMoisture ? `${soilMoisture}% (${latestReading?.source})` : "No reading"}</strong></div>
+              <div><span>Tank Water Level</span><strong>{latestReading?.waterLevel != null ? `${latestReading.waterLevel}%` : "N/A"}</strong></div>
+            </div>
+          </div>
         </div>
       </section>
 
-      <section className="content-grid lower-grid">
-        <div className="panel market-panel">
-          <div className="panel-title"><div><span className="eyebrow">{tr("dashboard:marketSnapshot.eyebrow")}</span><h3>{tr("dashboard:marketSnapshot.title")}</h3><p>{tr("dashboard:marketSnapshot.updatedSource")}</p></div><button className="icon-button" onClick={() => notify(tr("notifications:toasts.marketRefreshed"))} aria-label={tr("common:refresh")}><RefreshCw size={17} /></button></div>
-          <div className="market-highlight"><div><small>{tr("dashboard:marketSnapshot.bestNearby")}</small><strong>{formatCurrency(2840, i18n.language)} <em>{tr("common:perQuintal")}</em></strong></div><span className="positive"><ArrowUpRight size={15} /> 8.4%</span><div className="sparkline"><span /><span /><span /><span /><span /><span /><span /></div></div>
-          <div className="mini-table">{marketRows.map((row) => <div className="mini-row" key={row.mandi}><span><strong>{row.mandi}</strong><small>{tr("dashboard:marketSnapshot.away", { distance: row.distance })}</small></span><strong>{row.price}</strong><span className={row.trend === "up" ? "positive" : "negative"}>{row.change}</span></div>)}</div>
-          <button className="panel-link" onClick={() => goTo("Market rates")}>{tr("dashboard:marketSnapshot.compareAll")} <ArrowUpRight size={14} /></button>
+      {/* 4. Bento Bottom Command Row: Smart Irrigation Controls | Radial Growth Gauge | Embedded AI Assistant */}
+      <section className="bento-bottom-row">
+        {/* Card 1: Smart Controls & Safety Guard */}
+        <div className="bento-card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }}>
+          <div className="card-header" style={{ marginBottom: 0 }}>
+            <div>
+              <h3>Smart Irrigation Control</h3>
+              <small>{irrigationRecommendation.title}</small>
+            </div>
+            <span className={`pill-badge ${irrigationRecommendation.tone === "amber" ? "is-warn" : ""}`}>{irrigationRecommendation.status}</span>
+          </div>
+
+          <div className="bento-dual-grid">
+            <div className="metric-box">
+              <small><Droplets size={13} color="#0284C7" /> Pump Relay</small>
+              <strong>{activePlotSchedule?.pumpAuthorized ? "Authorized" : "Protected"}</strong>
+              <button
+                type="button"
+                className="ghost-btn small-btn"
+                style={{ marginTop: 6 }}
+                disabled={!activePlotObj || saveScheduleQuickMut.isPending}
+                onClick={() =>
+                  activePlotObj &&
+                  saveScheduleQuickMut.mutate({
+                    id: activePlotSchedule ? Number(activePlotSchedule.id) : undefined,
+                    plotId: activePlotObj.id,
+                    crop: activePlotObj.crop,
+                    growthStage: activePlotObj.growthStage || "Flowering",
+                    minMoistureThreshold: moistureThreshold,
+                    targetMoisture: targetMoisture,
+                    preferredWindow: String(activePlotSchedule?.preferredWindow || "06:00 - 07:30"),
+                    durationMinutes: 35,
+                    autoHoldOnRain: true,
+                    pumpAuthorized: !activePlotSchedule?.pumpAuthorized,
+                    safetyMaxMoisture: 78,
+                    isActive: true,
+                  })
+                }
+              >
+                {activePlotSchedule?.pumpAuthorized ? "Revoke Pump" : "Authorize Relay"}
+              </button>
+            </div>
+
+            <div className="metric-box">
+              <small><FlaskConical size={13} color="#16A34A" /> Soil pH Level</small>
+              <strong>{latestSoil ? String(latestSoil.ph) : "--"}</strong>
+              <small>{soilHealthScore !== null ? "Balanced Range" : "Awaiting Lab Test"}</small>
+            </div>
+          </div>
+
+          <button type="button" className="primary-btn" onClick={() => goTo("Irrigation")}>
+            Open Smart Irrigation Planner <ArrowUpRight size={14} />
+          </button>
         </div>
-        <div className="panel diagnosis-panel">
-          <div className="panel-title"><div><span className="eyebrow">{tr("dashboard:quickDiagnosis.eyebrow")}</span><h3>{tr("dashboard:quickDiagnosis.title")}</h3><p>{tr("dashboard:quickDiagnosis.subtitle")}</p></div><span className="diagnosis-badge"><ScanLine size={14} /> {tr("dashboard:quickDiagnosis.aiAssist")}</span></div>
-          {diagnosisResult ? <div className="diagnosis-result"><div className="result-top"><span className={`status-pill ${diagnosisResult.needsAgronomist ? "amber" : "green"}`}>{diagnosisResult.needsAgronomist ? tr("dashboard:quickDiagnosis.agronomistReview") : tr("dashboard:quickDiagnosis.aiFirstCheck")}</span><strong>{tr("dashboard:quickDiagnosis.confidence", { pct: Math.round(diagnosisResult.confidence * 100) })}</strong></div><h4>{diagnosisResult.likelyCondition}</h4><p>{diagnosisResult.explanation}</p><div className="result-columns"><div><small>{tr("dashboard:quickDiagnosis.doNow")}</small>{diagnosisResult.immediateActions.slice(0, 2).map((action) => <span key={action}><CheckCircle2 size={13} /> {action}</span>)}</div><div><small>{tr("dashboard:quickDiagnosis.safetyNote")}</small><span><ShieldCheck size={13} /> {diagnosisResult.safetyNote}</span></div></div><div className="result-actions">{reviewRequested ? <span className="review-confirmed"><CheckCircle2 size={15} /> {tr("dashboard:quickDiagnosis.manualRequested")}</span> : <button className="review-button" disabled={reviewMutation.isPending} onClick={() => reviewMutation.mutate({ imageKey: diagnosisResult.imageKey, crop: diagnosisResult.crop, aiCondition: diagnosisResult.likelyCondition, aiConfidence: diagnosisResult.confidence, farmerNote: "Farmer is unsure about the AI diagnosis and requests an agronomist review." })}><UsersRound size={14} /> {reviewMutation.isPending ? tr("dashboard:quickDiagnosis.sendingRequest") : tr("dashboard:quickDiagnosis.requestReview")}</button>}<button onClick={() => { setDiagnosisResult(null); setDiagnosisSubmitted(false); setDiagnosisImage(""); setReviewRequested(false); }}>{tr("dashboard:quickDiagnosis.checkAnother")}</button></div><em>{diagnosisResult.disclaimer}</em></div> : <button className="upload-drop" onClick={() => setShowDiagnosisModal(true)}><span className="upload-icon"><Camera size={21} /></span><strong>{tr("dashboard:quickDiagnosis.scanNow")}</strong><span>{tr("dashboard:quickDiagnosis.offlineNote")}</span><small><Upload size={13} /> {tr("dashboard:quickDiagnosis.compressNote")}</small></button>}
+
+        {/* Card 2: Semicircular Growth Analytics Gauge (Reference #1 Inspired!) */}
+        <div className="bento-card" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", textAlign: "center" }}>
+          <div style={{ width: "100%", textAlign: "left" }}>
+            <strong style={{ fontSize: 15 }}>Crop Cycle Progression</strong>
+            <div style={{ fontSize: 12, color: "var(--muted-foreground)" }}>
+              {primaryCycle ? `${primaryCycle.crop} · ${activePlotObj?.growthStage || "Active"}` : "Create a crop cycle to track days to harvest"}
+            </div>
+          </div>
+
+          <svg width="168" height="104" viewBox="0 0 168 104" aria-label="Growth gauge">
+            <path
+              d="M 22 86 A 62 62 0 0 1 146 86"
+              fill="none"
+              stroke="rgba(20, 83, 45, 0.14)"
+              strokeWidth="12"
+              strokeLinecap="round"
+            />
+            <path
+              d="M 22 86 A 62 62 0 0 1 146 86"
+              fill="none"
+              stroke="url(#rythaGaugeGrad)"
+              strokeWidth="12"
+              strokeLinecap="round"
+              strokeDasharray={gaugeCircumference}
+              strokeDashoffset={gaugeDashOffset}
+            />
+            <defs>
+              <linearGradient id="rythaGaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#14532D" />
+                <stop offset="65%" stopColor="#16A34A" />
+                <stop offset="100%" stopColor="#84CC16" />
+              </linearGradient>
+            </defs>
+            <text x="84" y="70" textAnchor="middle" fontSize="26" fontWeight="800" fill="currentColor" fontFamily="Manrope">{cycleProgress}%</text>
+            <text x="84" y="88" textAnchor="middle" fontSize="11" fill="#64748B">Growth Level</text>
+          </svg>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", width: "100%", borderTop: "1px solid var(--border)", paddingTop: 10, fontSize: 12 }}>
+            <div><strong style={{ display: "block" }}>{moistureThreshold}%</strong><small style={{ color: "var(--muted-foreground)" }}>Trigger</small></div>
+            <div><strong style={{ display: "block" }}>{soilMoisture}%</strong><small style={{ color: "var(--muted-foreground)" }}>Moisture</small></div>
+            <div><strong style={{ display: "block" }}>{targetMoisture}%</strong><small style={{ color: "var(--muted-foreground)" }}>Target</small></div>
+          </div>
+        </div>
+
+        {/* Card 3: Embedded AI Agriculture Assistant Card (Reference #1 Bottom-Right!) */}
+        <div className="ai-overview-card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <Bot size={18} color="#14532D" />
+              <strong style={{ fontSize: 15 }}>AI Agriculture Assistant</strong>
+            </div>
+            <button type="button" className="text-button" onClick={() => goTo("AI Assistant")} style={{ fontSize: 11 }}>
+              Full Chat <ArrowUpRight size={12} />
+            </button>
+          </div>
+
+          <div className="ai-user-pill">
+            {quickAiReply ? quickAiReply.q : `Give recommendations for ${activePlotObj?.crop || selectedCrop}`}
+          </div>
+
+          <div className="ai-reply-card">
+            {quickAiReply ? (
+              <p style={{ margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{quickAiReply.a}</p>
+            ) : (
+              <ul style={{ margin: 0, paddingLeft: 16, display: "grid", gap: 4, lineHeight: 1.45 }}>
+                <li><strong>Irrigation:</strong> {irrigationRecommendation.title}</li>
+                <li><strong>Weather:</strong> {weatherQuery.data?.farmingRecommendations?.[0] ?? "Favourable scouting window."}</li>
+                <li><strong>Nutrients:</strong> {soilHealthScore !== null ? `Soil score ${soilHealthScore}/100` : "Record NPK test for tailored urea/DAP split."}</li>
+              </ul>
+            )}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!quickAiInput.trim()) return;
+              quickOverviewAiMut.mutate({
+                question: quickAiInput.trim(),
+                language: assistantLanguage,
+                crop: activePlotObj?.crop || selectedCrop,
+                stage: activePlotObj?.growthStage || selectedStage,
+                soilMoisture,
+                threshold: moistureThreshold,
+                recommendation: irrigationRecommendation.detail,
+                temperature: weatherQuery.data?.temperature ?? 28,
+                rainProbability,
+              });
+            }}
+            style={{ display: "flex", gap: 6, marginTop: "auto" }}
+          >
+            <input
+              type="text"
+              style={{ flex: 1, padding: "8px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--card)", fontSize: 12 }}
+              value={quickAiInput}
+              onChange={(e) => setQuickAiInput(e.target.value)}
+              placeholder={`Ask in ${assistantLanguage}...`}
+            />
+            <button type="submit" className="primary-btn small-btn" disabled={quickOverviewAiMut.isPending}>
+              <Send size={13} />
+            </button>
+          </form>
+          <small style={{ fontSize: 10, color: "var(--muted-foreground)" }}>AI advisory only. Verify severe symptoms with an agronomist.</small>
+        </div>
+      </section>
+
+      {/* 5. Market Intelligence + Weekly Forecast & Today's Action Plan */}
+      <section className="content-grid lower-grid" style={{ marginTop: 16 }}>
+        <div className="bento-card">
+          <div className="card-header">
+            <div>
+              <h3>Market Intelligence · {marketCommodity}</h3>
+              <small>{marketQuery.data?.isLiveData ? `Live API (${marketQuery.data.source})` : "Demo Benchmark (Configure AGMARKNET key for live prices)"}</small>
+            </div>
+            <button type="button" className="text-button" onClick={() => goTo("Market rates")}>Compare Mandis <ArrowUpRight size={13} /></button>
+          </div>
+          <div style={{ height: 195 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={marketRecords.slice(0, 5)}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                <XAxis dataKey="mandi" tick={{ fontSize: 10 }} />
+                <YAxis tick={{ fontSize: 10 }} />
+                <Tooltip formatter={(val: number) => `₹${val.toLocaleString("en-IN")}/q`} />
+                <Area type="monotone" dataKey="modalPrice" name="Modal ₹/q" stroke="#16A34A" fill="#DCFCE7" strokeWidth={2} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="bento-card">
+          <div className="card-header">
+            <div>
+              <h3>Today&apos;s Farm Actions ({completedTasks}/{tasksList.length})</h3>
+              <small>Prioritized tasks saved to your calendar</small>
+            </div>
+            <button type="button" className="ghost-btn small-btn" onClick={() => setShowTaskModal(true)}><Plus size={13} /> Add Task</button>
+          </div>
+          <div style={{ display: "grid", gap: 8 }}>
+            {tasksList.length === 0 ? (
+              <p className="muted-note">No tasks scheduled yet. Add irrigation, fertilizer, or scouting actions.</p>
+            ) : (
+              tasksList.slice(0, 4).map((task) => {
+                const done = task.status === "completed";
+                return (
+                  <button
+                    key={task.id}
+                    type="button"
+                    className={`task-row ${done ? "is-done" : ""}`}
+                    onClick={() => completeTaskMutation.mutate({ id: task.id, completed: !done })}
+                  >
+                    <span className="task-icon green"><Check size={15} /></span>
+                    <span className="task-copy">
+                      <strong>{task.title}</strong>
+                      <small>{task.detail || new Date(task.dueDate).toLocaleDateString("en-IN")}</small>
+                    </span>
+                    <span className="task-check">{done ? <Check size={14} /> : <ChevronRight size={15} />}</span>
+                  </button>
+                );
+              })
+            )}
+          </div>
         </div>
       </section>
     </>
   );
 
   const renderFeature = () => {
+    if (activeView === "Weather Intelligence") {
+      return (
+        <FeaturePage fullWidth eyebrow="LIVE METEOROLOGY & WARNINGS" title="Weather Intelligence" description="Live Open-Meteo current conditions, hourly windows, 7-day forecast, extreme warnings & localized farming advice." icon={CloudSun} tone="blue">
+          <WeatherIntelWorkspace lat={liveLocation.lat} lng={liveLocation.lng} locationName={farmerLocationDisplay} />
+        </FeaturePage>
+      );
+    }
+    if (activeView === "AI Assistant") {
+      return (
+        <FeaturePage fullWidth eyebrow="CONVERSATIONAL AI & VOICE" title="AI Agriculture Assistant" description="Ask crop, fertilizer, soil, irrigation, or pest questions in Kannada, English, or Hindi with photo upload and voice support." icon={Bot} tone="green">
+          <AiAssistantWorkspace
+            crop={activePlotObj?.crop || selectedCrop}
+            stage={activePlotObj?.growthStage || selectedStage}
+            soilMoisture={soilMoisture}
+            threshold={moistureThreshold}
+            recommendation={irrigationRecommendation.detail}
+            temperature={weatherQuery.data?.temperature ?? 28}
+            rainProbability={rainProbability}
+            preferredLanguage={currentLangName}
+            onOpenInbox={() => setInboxOpen(true)}
+          />
+        </FeaturePage>
+      );
+    }
     if (activeView === "Digital Twin") return <FeaturePage fullWidth eyebrow={tr("farm:digitalTwin.pageEyebrow")} title={tr("farm:digitalTwin.pageTitle")} description={tr("farm:digitalTwin.pageDescription")} icon={Layers} tone="green"><DigitalTwinWorkspace lat={liveLocation.lat} lng={liveLocation.lng} onToast={notify} onOpenAddPlot={() => setShowPlotModal(true)} /></FeaturePage>;
-    if (activeView === "IoT sensors") return <FeaturePage fullWidth eyebrow={tr("irrigation:iot.pageEyebrow")} title={tr("irrigation:iot.pageTitle")} description={tr("irrigation:iot.pageDescription")} icon={Radio} tone="blue"><SensorDashboard onToast={notify} /></FeaturePage>;
+    if (activeView === "IoT sensors") return <FeaturePage fullWidth eyebrow={tr("irrigation:iot.pageEyebrow")} title="Live IoT Monitoring" description={tr("irrigation:iot.pageDescription")} icon={Radio} tone="blue"><SensorDashboard onToast={notify} lat={liveLocation.lat} lng={liveLocation.lng} /></FeaturePage>;
+    if (activeView === "Soil health") return <FeaturePage fullWidth eyebrow={tr("crop:soilHealth.pageEyebrow")} title={tr("crop:soilHealth.pageTitle")} description={tr("crop:soilHealth.pageDescription")} icon={FlaskConical} tone="amber"><SoilHealthWorkspace plots={plots} /></FeaturePage>;
     if (activeView === "Crop rotation") return <FeaturePage fullWidth eyebrow={tr("crop:cropRotation.pageEyebrow")} title={tr("crop:cropRotation.pageTitle")} description={tr("crop:cropRotation.pageDescription")} icon={RefreshCw} tone="green"><CropRotationWorkspace onToast={notify} /></FeaturePage>;
     if (activeView === "Farm memory") return <FeaturePage fullWidth eyebrow={tr("farm:farmMemory.pageEyebrow")} title={tr("farm:farmMemory.pageTitle")} description={tr("farm:farmMemory.pageDescription")} icon={BookOpen} tone="amber"><FarmMemoryWorkspace onToast={notify} /></FeaturePage>;
     if (activeView === "Financial forecast") return <FeaturePage fullWidth eyebrow={tr("market:forecast.pageEyebrow")} title={tr("market:forecast.pageTitle")} description={tr("market:forecast.pageDescription")} icon={IndianRupee} tone="green"><FinancialForecastWorkspace onToast={notify} /></FeaturePage>;
@@ -741,62 +1345,902 @@ export default function Home() {
     if (activeView === "Satellite health") return <FeaturePage fullWidth eyebrow={tr("farm:satellite.pageEyebrow")} title={tr("farm:satellite.pageTitle")} description={tr("farm:satellite.pageDescription")} icon={Satellite} tone="blue"><SatelliteHealthWorkspace lat={liveLocation.lat} lng={liveLocation.lng} /></FeaturePage>;
     if (activeView === "Waste exchange") return <FeaturePage fullWidth eyebrow={tr("farm:wasteExchange.pageEyebrow")} title={tr("farm:wasteExchange.pageTitle")} description={tr("farm:wasteExchange.pageDescription")} icon={Recycle} tone="green"><WasteExchangeWorkspace onToast={notify} /></FeaturePage>;
     if (activeView === "Local alerts") return <FeaturePage fullWidth eyebrow={tr("farm:localAlerts.pageEyebrow")} title={tr("farm:localAlerts.pageTitle")} description={tr("farm:localAlerts.pageDescription")} icon={Radio} tone="amber"><LocalIntelligenceWorkspace lat={liveLocation.lat} lng={liveLocation.lng} onToast={notify} /></FeaturePage>;
-    if (activeView === "Failure analysis") return <FeaturePage fullWidth eyebrow={tr("crop:failureAnalysis.pageEyebrow")} title={tr("crop:failureAnalysis.pageTitle")} description={tr("crop:failureAnalysis.pageDescription")} icon={Microscope} tone="purple"><CropFailureWorkspace /></FeaturePage>;
     if (activeView === "Announcements") return <FeaturePage eyebrow={tr("community:announcements.pageEyebrow")} title={tr("community:announcements.pageTitle")} description={tr("community:announcements.pageDescription")} icon={Megaphone} tone="amber"><AnnouncementsWorkspace isAdmin={user?.role === "admin"} onToast={notify} onNavigate={(view) => goTo(view as ViewName)} /></FeaturePage>;
-    if (activeView === "Community") return <FeaturePage eyebrow={tr("community:community.pageEyebrow")} title={tr("community:community.pageTitle")} description={tr("community:community.pageDescription")} icon={MessageCircle} tone="green"><CommunityWorkspace onToast={notify} /></FeaturePage>;
-    if (activeView === "Crop calendar" || activeView === "Agronomist inbox" || activeView === "Admin insights") return <FeaturePage eyebrow={activeView === "Crop calendar" ? tr("farm:cropCalendar.eyebrow") : activeView === "Agronomist inbox" ? tr("community:inbox.pageEyebrow") : tr("reports:admin.pageEyebrow")} title={tr(`navigation:items.${activeView}`)} description={tr("farm:cropCalendar.description")} icon={activeView === "Crop calendar" ? CalendarDays : activeView === "Agronomist inbox" ? UsersRound : BarChart3} tone={activeView === "Crop calendar" ? "green" : activeView === "Agronomist inbox" ? "purple" : "blue"}><CapstoneAdvancedViews view={activeView} onToast={notify} /></FeaturePage>;
-    if (activeView === "Field lab") return <FeaturePage fullWidth eyebrow={tr("farm:fieldLab.pageEyebrow")} title={tr("farm:fieldLab.pageTitle")} description={tr("farm:fieldLab.pageDescription")} icon={Sprout} tone="green"><CapstoneWorkspace soilMoisture={soilMoisture} rainProbability={rainProbability} temperature={weatherQuery.data?.temperature ?? 28} selectedPlot={selectedPlot} onToast={notify} /></FeaturePage>;
-    if (activeView === "Irrigation") return <FeaturePage fullWidth eyebrow={tr("irrigation:pageEyebrow")} title={tr("irrigation:pageTitle")} description={tr("irrigation:pageDescription")} icon={Droplets} tone="blue"><div className="feature-content"><div className={`recommendation-card ${irrigationRecommendation.tone === "blue" ? "blue-card" : irrigationRecommendation.tone === "amber" ? "cream-card" : "green-card"}`}><div className="recommendation-top"><span className={`status-pill ${irrigationRecommendation.tone}`}><span className="pulse-dot" /> {tr(`irrigation:statuses.${irrigationRecommendation.status}`)}</span><CloudSun size={30} /></div><h3>{irrigationRecommendation.title}</h3><p>{irrigationRecommendation.detail}</p><div className="recommendation-facts"><span>{tr("irrigation:soilMoisture")} <strong>{soilMoisture}%</strong></span><span>{tr("irrigation:rainChance")} <strong>{rainProbability}%</strong></span><span>{tr("irrigation:weather")} <strong>{weatherQuery.data?.temperature ?? 28}°</strong></span></div><div className="recommendation-actions"><button className="primary-button" onClick={() => notify(tr("notifications:toasts.taskAdded"))}>{tr("irrigation:saveRec")}</button><button className="secondary-button" onClick={() => setShowPrintReport(true)}>{tr("irrigation:exportPdf")}</button><button className="secondary-button" onClick={() => notify(tr("irrigation:enterManually"))}>{tr("irrigation:enterManually")}</button></div><small className="data-source-note">{weatherQuery.data?.source === "live" ? tr("irrigation:liveOpenMeteo") : tr("irrigation:savedFallback")} · {tr("common:updated")} {weatherQuery.data?.fetchedAt ? new Date(weatherQuery.data.fetchedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : tr("common:justNow")}</small></div><ChartCard title={tr("irrigation:chartTitle", { plot: selectedPlot })} labels={["09 Sep", "10", "11", "12", "13", "14", tr("dashboard:day.now")]} values={[68, 57, 51, 43, 54, 49, soilMoisture]} color="blue" /></div><WaterBudgetPlanner lat={liveLocation.lat} lng={liveLocation.lng} onToast={notify} /></FeaturePage>;
-    if (activeView === "Soil health") return <FeaturePage eyebrow={tr("crop:soilHealth.pageEyebrow")} title={tr("crop:soilHealth.pageTitle")} description={tr("crop:soilHealth.pageDescription")} icon={FlaskConical} tone="amber"><div className="soil-summary"><div className="soil-score"><div className="score-circle"><strong>72</strong><span>/100</span></div><div><span className="status-pill green">{tr("crop:soilHealth.goodBalance")}</span><h3>{tr("crop:soilHealth.keepOrganic")}</h3><p>{tr("crop:soilHealth.phHealthy")}</p></div></div><div className="nutrient-grid"><Nutrient label={tr("crop:soilHealth.nitrogen")} value={tr("crop:soilHealth.low")} amount="118 kg/ha" tone="amber" /><Nutrient label={tr("crop:soilHealth.phosphorus")} value={tr("crop:soilHealth.adequate")} amount="42 kg/ha" tone="green" /><Nutrient label={tr("crop:soilHealth.potassium")} value={tr("crop:soilHealth.good")} amount="188 kg/ha" tone="blue" /><Nutrient label={tr("crop:soilHealth.phLevel")} value={tr("crop:soilHealth.healthy")} amount="6.8 pH" tone="purple" /></div></div><div className="recommendation-card cream-card"><div className="recommendation-top"><span className="eyebrow">{tr("crop:soilHealth.nextActionEyebrow")}</span><Leaf size={25} /></div><h3>{tr("crop:soilHealth.applyCompost")}</h3><p>{tr("crop:soilHealth.compostDesc")}</p><button className="primary-button" onClick={() => notify(tr("notifications:toasts.taskAdded"))}>{tr("crop:soilHealth.addToPlan")} <Plus size={16} /></button></div></FeaturePage>;
-    if (activeView === "Diagnose crop") return <FeaturePage fullWidth eyebrow={tr("crop:diagnose.pageEyebrow")} title={tr("crop:diagnose.pageTitle")} description={tr("crop:diagnose.pageDescription")} icon={ScanLine} tone="purple"><div className="feature-content"><button className="diagnose-hero" onClick={() => setShowDiagnosisModal(true)}><span className="scan-corners"><Camera size={28} /></span><strong>{tr("crop:diagnose.uploadHero")}</strong><span>{tr("crop:diagnose.uploadTap")}</span><small>{tr("crop:diagnose.uploadLimit")}</small></button><div className="case-history"><div className="panel-title"><div><span className="eyebrow">{tr("crop:diagnose.timelineEyebrow")}</span><h3>{tr("crop:diagnose.historyTitle")}</h3><p>{tr("crop:diagnose.historySub")}</p></div><div className="history-filter"><select value={selectedPlot} onChange={(event) => setSelectedPlot(event.target.value)}>{plotOptions.map((plot) => <option key={plot}>{plot}</option>)}</select><span>{tr("crop:diagnose.checksCount", { count: historyQuery.data?.length ?? 0 })}</span></div></div><DiagnosisHistory items={historyQuery.data ?? []} loading={historyQuery.isLoading} /></div></div><DiseaseRiskWorkspace selectedPlot={selectedPlot} lat={liveLocation.lat} lng={liveLocation.lng} historyItems={historyQuery.data ?? []} /></FeaturePage>;
-    if (activeView === "Market rates") return <FeaturePage fullWidth eyebrow={tr("market:rates.pageEyebrow")} title={tr("market:rates.pageTitle")} description={tr("market:rates.pageDescription")} icon={TrendingUp} tone="green"><div className="market-toolbar"><div className="search-box"><Search size={17} /><input placeholder={tr("market:rates.searchPlaceholder")} defaultValue="Tomato" /></div><button className="secondary-button"><MapPin size={16} /> {tr("market:rates.nearMe")}</button><button className="secondary-button"><CalendarDays size={16} /> {tr("market:rates.today")}</button></div><div className="market-table"><div className="market-table-head"><span>{tr("market:rates.colMandi")}</span><span>{tr("market:rates.colModalPrice")}</span><span>{tr("market:rates.colChange")}</span><span>{tr("market:rates.colDistance")}</span></div>{marketRows.map((row) => <div className="market-table-row" key={row.mandi}><span><strong>{row.mandi}</strong><small>{tr("common:crops.Tomato")} · {tr("market:rates.allVarieties")}</small></span><strong className="table-price">{row.price}<small>{tr("common:perQuintal")}</small></strong><span className={row.trend === "up" ? "positive" : "negative"}>{row.change}</span><span>{row.distance}</span><button className="tiny-button" onClick={() => notify(`${row.mandi}`)}><Plus size={14} /></button></div>)}</div><div className="market-disclaimer"><CircleAlert size={16} /><span>{tr("market:rates.disclaimer")}</span></div><MandiNegotiationWorkspace trackedExpensesTotal={expenses.reduce((sum, item) => sum + item.amount, 0)} onToast={notify} /></FeaturePage>;
-    if (activeView === "Profit planner") return <FeaturePage fullWidth eyebrow={tr("market:profit.pageEyebrow")} title={tr("market:profit.pageTitle")} description={tr("market:profit.pageDescription")} icon={WalletCards} tone="green"><div className="profit-layout"><div className="profit-card"><span className="eyebrow">{tr("market:profit.expectedScenario")}</span><div className="profit-value">{formatCurrency(82400, i18n.language)}</div><span className="profit-label">{tr("market:profit.estNetProfit")}</span><div className="profit-breakdown"><div><span>{tr("market:profit.totalCost")}</span><strong>{formatCurrency(expenses.reduce((sum, item) => sum + item.amount, 0), i18n.language)}</strong></div><div><span>{tr("market:profit.expectedRevenue")}</span><strong>{formatCurrency(147000, i18n.language)}</strong></div><div><span>{tr("market:profit.breakEvenPrice")}</span><strong>₹1,245/q</strong></div></div></div><div className="cost-list"><div className="panel-title"><div><h3>{tr("market:profit.costAssumptions")}</h3><p>{tr("common:crops.Tomato")} · {totalAcresDisplay}</p></div><button className="icon-button" onClick={() => setShowExpenseModal(true)} aria-label={tr("market:profit.logExpense")}><Plus size={17} /></button></div>{expenses.map((expense) => <CostRow key={expense.label} label={expense.label} value={formatCurrency(expense.amount, i18n.language)} />)}<button className="secondary-button full-width" onClick={() => setShowExpenseModal(true)}>{tr("market:profit.logExpense")} <Plus size={15} /></button><button className="primary-button full-width" onClick={() => notify(tr("notifications:toasts.taskAdded"))}>{tr("market:profit.saveScenario")}</button></div></div><CropProfitSimulator /></FeaturePage>;
-    if (activeView === "Analytics") return <FeaturePage eyebrow={tr("reports:analytics.pageEyebrow")} title={tr("reports:analytics.pageTitle")} description={tr("reports:analytics.pageDescription")} icon={BarChart3} tone="blue"><div className="metric-grid"><MetricCard icon={CheckCircle2} label={tr("reports:analytics.tasksCompleted")} value={`${completedTasks}/${tasks.length}`} note={tr("reports:analytics.thisWeek")} trend="up" tone="green" /><MetricCard icon={IndianRupee} label={tr("reports:analytics.trackedExpenses")} value={formatCurrency(expenses.reduce((sum, item) => sum + item.amount, 0), i18n.language)} note={tr("reports:analytics.acrossAllPlots")} trend="neutral" tone="amber" /><MetricCard icon={TrendingUp} label={tr("reports:analytics.cropValueTrend")} value="+8.4%" note={tr("reports:analytics.vsLastWeek")} trend="up" tone="blue" /></div><ChartCard title={tr("reports:analytics.chartTitle")} labels={["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]} values={[42, 54, 48, 67, 72, 76, 84]} color="blue" /><div className="panel"><div className="panel-title"><div><h3>{tr("reports:analytics.recommendedFocus")}</h3><p>{tr("reports:analytics.focusSub")}</p></div><Sparkles size={20} /></div><div className="recommendation-facts"><span>{tr("reports:analytics.bestAction")} <strong>{tr("reports:analytics.finishIrrigation")}</strong></span><span>{tr("reports:analytics.strongestCrop")} <strong>{tr("common:crops.Tomato")}</strong></span><span>{tr("reports:analytics.nextReview")} <strong>{tr("reports:analytics.tomorrowMorning")}</strong></span></div></div></FeaturePage>;
-    if (activeView === "Notifications") return <FeaturePage eyebrow={tr("notifications:pageEyebrow")} title={tr("notifications:pageTitle")} description={tr("notifications:pageDescription")} icon={Bell} tone="amber"><div className="notification-settings-layout"><div className="panel"><NotificationCenter rainProbability={rainProbability} temperature={weatherQuery.data?.temperature ?? 28} onClose={() => setActiveView("Overview")} /></div><section className="panel notification-preferences"><div className="panel-title"><div><span className="eyebrow">{tr("notifications:deliveryEyebrow")}</span><h3>{tr("notifications:deliveryTitle")}</h3><p>{tr("notifications:deliverySub")}</p></div><Bell className="muted-icon" size={21} /></div><label>{tr("notifications:phoneLabel")}<input value={notificationPhone} onChange={(event) => setNotificationPhone(event.target.value)} placeholder="+919876543210" /></label><label>{tr("notifications:channelLabel")}<select value={notificationChannel} onChange={(event) => setNotificationChannel(event.target.value as typeof notificationChannel)}><option value="in_app">{tr("notifications:inAppOnly")}</option><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option></select></label><div className="notification-preference-actions"><button className="primary-button" onClick={() => notificationPreferencesMutation.mutate({ phoneNumber: notificationPhone || null, notificationChannel })} disabled={notificationPreferencesMutation.isPending}>{tr("settings:profilePage.savePrefs")}</button>{notificationChannel !== "in_app" && <button className="secondary-button" onClick={() => notificationTestMutation.mutate({ channel: notificationChannel, phoneNumber: notificationPhone })} disabled={notificationTestMutation.isPending}>{tr("settings:profilePage.sendTest")}</button>}</div><small className="data-source-note">{tr("notifications:twilioDisclaimer")}</small></section></div></FeaturePage>;
-    if (activeView === "Profile") return <FeaturePage eyebrow={tr("settings:profilePage.pageEyebrow")} title={tr("settings:profilePage.pageTitle")} description={tr("settings:profilePage.pageDescription")} icon={UserRound} tone="green"><FarmerProfile name={profileName} location={profileLocation} language={profileLanguage} avatarUrl={user?.avatarUrl ?? null} phone={notificationPhone} channel={notificationChannel} profileSaving={profileMutation.isPending} avatarSaving={avatarMutation.isPending} saving={notificationPreferencesMutation.isPending} testing={notificationTestMutation.isPending} alertHistory={alertHistoryQuery.data ?? []} alertHistoryLoading={alertHistoryQuery.isLoading} signInHistory={signInHistoryQuery.data ?? []} signInHistoryLoading={signInHistoryQuery.isLoading} retryingId={alertRetryMutation.isPending ? alertRetryMutation.variables?.id ?? null : null} onNameChange={setProfileName} onLocationChange={setProfileLocation} onLanguageChange={setProfileLanguage} onAvatarUpload={(imageDataUrl) => avatarMutation.mutate({ imageDataUrl })} onPhoneChange={setNotificationPhone} onChannelChange={setNotificationChannel} onProfileSave={() => profileMutation.mutate({ name: profileName, farmLocation: profileLocation, preferredLanguage: profileLanguage })} onSave={() => notificationPreferencesMutation.mutate({ phoneNumber: notificationPhone || null, notificationChannel })} onTest={() => notificationTestMutation.mutate({ channel: notificationChannel as "sms" | "whatsapp", phoneNumber: notificationPhone })} onRetry={(id) => alertRetryMutation.mutate({ id })} onToast={notify} onResetScrollPositions={resetScrollPositions} /></FeaturePage>;
-    return <FeaturePage eyebrow={tr("farm:myFarm.eyebrow")} title={tr("farm:myFarm.title")} description={tr("farm:myFarm.description")} icon={Sprout} tone="green"><div className="farm-overview"><div className="farm-map live-map"><MapView initialCenter={liveLocation} initialZoom={14} onMapReady={(map) => { mapRef.current = map; if (window.google?.maps?.marker) { locationMarker.current = new google.maps.marker.AdvancedMarkerElement({ map, position: liveLocation, title: tr("farm:myFarm.liveLocation") }); } setupMapOverlays(map); }} /><div className="map-live-chip"><span className="online-dot" /> {farmLocation.loading ? "Detecting…" : tr("farm:myFarm.liveLocation")}</div><select className="map-crop-filter" value={mapCropFilter} onChange={(event) => setMapCropFilter(event.target.value as typeof mapCropFilter)}><option value="All crops">{tr("farm:myFarm.allCrops")}</option><option value="Tomato">{tr("common:crops.Tomato")}</option><option value="Ragi">{tr("common:crops.Ragi")}</option></select><div className="map-overlay-controls">{(Object.keys(farmOverlays) as OverlayName[]).map((name) => <button key={name} className={`overlay-toggle ${overlayVisibility[name] ? "active" : ""}`} onClick={() => setOverlayVisibility((current) => ({ ...current, [name]: !current[name] }))}><span style={{ backgroundColor: farmOverlays[name].color }} /> {name === "weather" ? tr("farm:myFarm.weather") : name === "irrigation" ? tr("farm:myFarm.irrigation") : tr("farm:myFarm.soilSensors")}</button>)}</div><div className="map-label label-one"><MapPin size={14} /> Plot A · {tr("common:crops.Tomato")}</div><div className="map-label label-two"><MapPin size={14} /> Plot B · {tr("common:crops.Ragi")}</div><div className="heatmap-legend"><span>{tr("farm:myFarm.heatmapTitle")}</span><div className="heatmap-gradient" /><div className="heatmap-labels"><small>{tr("farm:myFarm.dry")}</small><small>{tr("farm:myFarm.optimal")}</small><small>{tr("farm:myFarm.wet")}</small></div></div>{sensorTooltip && <div className="sensor-tooltip"><button onClick={() => setSensorTooltip(null)} aria-label={tr("common:close")}><X size={13} /></button><span className="eyebrow">{tr("farm:myFarm.sensorDetail")}</span><strong>{sensorTooltip.plot}</strong><div className="sensor-reading"><span>{tr("farm:myFarm.moisture")} <b>{sensorTooltip.moisture}%</b></span><span>{tr("farm:myFarm.health")} <b>{sensorTooltip.health}/100</b></span><span>{tr("farm:myFarm.temp")} <b>{sensorTooltip.temperature}°</b></span></div><span className="sensor-chart-title">{tr("farm:myFarm.trend7d")}</span><div className="sensor-chart">{sensorTooltip.trend.map((value, index) => <span key={`${value}-${index}`} style={{ height: `${Math.max(18, value * 1.25)}%` }} title={`${value}%`} />)}</div><div className="sensor-chart-labels"><small>−6d</small><small>{tr("dashboard:day.now")}</small></div><small>{tr("common:updated")} {sensorTooltip.updated} · {tr("farm:myFarm.tapMarker")}</small></div>}</div><div className="farm-details"><div className="farm-detail-header"><div><span className="eyebrow">{farmerLocationDisplay.toUpperCase()}</span><h3>{totalAcresDisplay}</h3><p><MapPin size={14} /> {farmerLocationDisplay}</p></div><div className="fm-form-actions"><button className="secondary-button" onClick={() => void farmLocation.refreshLocation({ force: true })} disabled={farmLocation.loading}><RefreshCw size={14} className={farmLocation.loading ? "spin" : ""} /> {farmLocation.loading ? "Detecting…" : "Refresh GPS"}</button><button className="secondary-button" onClick={() => setShowManualLocationModal(true)}>Set manually</button><button className="secondary-button" onClick={() => setShowPlotModal(true)}><Plus size={16} /> {tr("farm:myFarm.addPlot")}</button></div></div><div className="overlay-insights"><OverlayInsight name={tr("farm:myFarm.weather")} detail={tr("farm:myFarm.weatherDetail", { temp: weatherQuery.data?.temperature ?? 28, rain: rainProbability })} tone="weather" /><OverlayInsight name={tr("farm:myFarm.irrigation")} detail={tr("farm:myFarm.irrigationDetail", { status: tr(`irrigation:statuses.${irrigationRecommendation.status}`), moisture: soilMoisture })} tone="irrigation" /><OverlayInsight name={tr("farm:myFarm.soilSensors")} detail={tr("farm:myFarm.soilDetail")} tone="soil" /></div><div className="plot-list"><div className="plot-card"><span className="plot-avatar tomato">T</span><div><strong>Plot A · {tr("common:crops.Tomato")}</strong><small>1.6 {tr("common:acres")} · {tr("common:stages.Flowering")}</small></div><span className="plot-health">{tr("dashboard:metrics.healthy")} · 86%</span><ChevronRight size={16} /></div><div className="plot-card"><span className="plot-avatar ragi">R</span><div><strong>Plot B · {tr("common:crops.Ragi")}</strong><small>0.8 {tr("common:acres")} · {tr("common:stages.Tillering")}</small></div><span className="plot-health">{tr("crop:soilHealth.good")} · 74%</span><ChevronRight size={16} /></div></div></div></div></FeaturePage>;
+    if (activeView === "Community") return <FeaturePage eyebrow={tr("community:community.pageEyebrow")} title="Farmer Community" description={tr("community:community.pageDescription")} icon={MessageCircle} tone="green"><CommunityWorkspace onToast={notify} currentUserId={user?.id} /></FeaturePage>;
+    if (activeView === "Failure analysis") return <FeaturePage fullWidth eyebrow={tr("crop:failureAnalysis.pageEyebrow")} title={tr("crop:failureAnalysis.pageTitle")} description={tr("crop:failureAnalysis.pageDescription")} icon={Microscope} tone="purple"><CropFailureWorkspace /></FeaturePage>;
+    if (activeView === "Crop calendar" || activeView === "Agronomist inbox" || activeView === "Admin insights") {
+      return (
+        <FeaturePage
+          fullWidth={activeView === "Admin insights"}
+          eyebrow={activeView === "Crop calendar" ? tr("farm:cropCalendar.eyebrow") : activeView === "Agronomist inbox" ? tr("community:inbox.pageEyebrow") : tr("reports:admin.pageEyebrow")}
+          title={tr(`navigation:items.${activeView}`)}
+          description={activeView === "Admin insights" ? "Platform governance, farmer accounts, IoT fleet, crops catalog, moderation & system health" : tr("farm:cropCalendar.description")}
+          icon={activeView === "Crop calendar" ? CalendarDays : activeView === "Agronomist inbox" ? UsersRound : ShieldCheck}
+          tone={activeView === "Crop calendar" ? "green" : activeView === "Agronomist inbox" ? "purple" : "blue"}
+        >
+          <CapstoneAdvancedViews view={activeView} onToast={notify} />
+        </FeaturePage>
+      );
+    }
+    if (activeView === "Field lab") return <FeaturePage fullWidth eyebrow={tr("farm:fieldLab.pageEyebrow")} title={tr("farm:fieldLab.pageTitle")} description={tr("farm:fieldLab.pageDescription")} icon={Sprout} tone="green"><CapstoneWorkspace soilMoisture={soilMoisture} rainProbability={rainProbability} temperature={weatherQuery.data?.temperature ?? 28} selectedPlot={activePlotName} onToast={notify} /></FeaturePage>;
+
+    if (activeView === "Irrigation") {
+      const iotChartData = (iotHistoryQuery.data ?? []).slice(-12).map((r) => ({
+        date: new Date(r.recordedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }),
+        moisture: r.moisture,
+      }));
+      return (
+        <FeaturePage fullWidth eyebrow={tr("irrigation:pageEyebrow")} title="Smart Irrigation Management" description={tr("irrigation:pageDescription")} icon={Droplets} tone="blue">
+          <div className="feature-content">
+            <div className={`recommendation-card ${irrigationRecommendation.tone === "blue" ? "blue-card" : irrigationRecommendation.tone === "amber" ? "cream-card" : "green-card"}`}>
+              <div className="recommendation-top">
+                <span className={`status-pill ${irrigationRecommendation.tone}`}><span className="pulse-dot" /> {tr(`irrigation:statuses.${irrigationRecommendation.status}`)}</span>
+                <CloudSun size={30} />
+              </div>
+              <h3>{irrigationRecommendation.title}</h3>
+              <p>{irrigationRecommendation.detail}</p>
+              <div className="recommendation-facts">
+                <span>{tr("irrigation:soilMoisture")} <strong>{hasRealMoisture ? `${soilMoisture}%` : "No sensor"}</strong></span>
+                <span>{tr("irrigation:rainChance")} <strong>{rainProbability}%</strong></span>
+                <span>{tr("irrigation:weather")} <strong>{weatherQuery.data?.temperature ?? "--"}°C</strong></span>
+              </div>
+              <div className="recommendation-actions">
+                <button
+                  className="primary-button"
+                  onClick={() => createTaskMutation.mutate({ title: `${irrigationRecommendation.title} (${activePlotName})`, detail: irrigationRecommendation.detail.slice(0, 140), dueDate: new Date().toISOString() })}
+                >
+                  {tr("irrigation:saveRec")}
+                </button>
+                <button className="secondary-button" onClick={() => setShowPrintReport(true)}>
+                  {tr("irrigation:exportPdf")}
+                </button>
+                <button className="secondary-button" onClick={() => setShowSettingsPanel(true)}>
+                  Configure Thresholds
+                </button>
+              </div>
+            </div>
+            <div className="bento-card">
+              <div className="card-header"><div><h3>{tr("irrigation:chartTitle", { plot: activePlotName })}</h3><small>Recent database soil moisture history</small></div></div>
+              {iotChartData.length > 0 ? (
+                <div style={{ height: 190 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={iotChartData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                      <XAxis dataKey="date" tick={{ fontSize: 10 }} />
+                      <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} />
+                      <Tooltip />
+                      <Line type="monotone" dataKey="moisture" stroke="#16A34A" strokeWidth={2.5} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <p className="muted-note">No sensor moisture history recorded yet. Log water use or connect an IoT sensor below.</p>
+              )}
+            </div>
+          </div>
+          <WaterBudgetPlanner lat={liveLocation.lat} lng={liveLocation.lng} onToast={notify} />
+        </FeaturePage>
+      );
+    }
+
+    if (activeView === "Diagnose crop") {
+      return (
+        <FeaturePage fullWidth eyebrow="AI PLANT PATHOLOGY & VISUAL DIAGNOSIS" title="AI Crop Doctor" description="Drag & drop a leaf photo or use mobile camera capture to detect blight, pests, or nutrient stress with transparent confidence & prevention guidance." icon={ScanLine} tone="purple">
+          <div className="two-col-grid">
+            <div
+              className="bento-card"
+              onDragOver={(e: DragEvent) => { e.preventDefault(); dragTargetRef.current = true; }}
+              onDragLeave={() => { dragTargetRef.current = false; }}
+              onDrop={(e: DragEvent) => {
+                e.preventDefault();
+                dragTargetRef.current = false;
+                const file = e.dataTransfer.files?.[0];
+                if (!file) return;
+                const loaded = processCropLeafFile(file, setDiagnosisImage, setDiagnosisVisualHints, (name) => {
+                  notify(`Loaded leaf image: ${name}`);
+                  setShowDiagnosisModal(true);
+                });
+                if (!loaded) {
+                  notify("Please drop a valid JPG, PNG, or WebP crop image.");
+                }
+              }}
+              style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 14 }}
+            >
+              <button type="button" className="diagnose-hero" onClick={() => setShowDiagnosisModal(true)} style={{ margin: 0 }}>
+                <span className="scan-corners"><Camera size={30} /></span>
+                <strong>Drag &amp; Drop Crop Photo or Tap to Scan / Capture</strong>
+                <span>Supports Tomato, Ragi, Maize, Chilli, Rice &amp; Onion · Max 8 MB</span>
+                <small><Upload size={13} /> Auto-compressed for rural mobile data connections</small>
+              </button>
+
+              {diagnosisResult && (
+                <div className="diagnosis-result">
+                  <div className="result-top">
+                    <span className={`status-pill ${diagnosisResult.needsAgronomist ? "amber" : "green"}`}>
+                      {diagnosisResult.needsAgronomist ? "Agronomist Review Recommended" : "AI Preliminary Check"}
+                    </span>
+                    <strong>Confidence: {Math.round(diagnosisResult.confidence * 100)}% · Severity {diagnosisResult.severity}</strong>
+                  </div>
+                  <h4>{diagnosisResult.likelyCondition}</h4>
+                  <p>{diagnosisResult.explanation}</p>
+                  <div className="result-columns">
+                    <div>
+                      <small>Immediate Actions</small>
+                      {diagnosisResult.immediateActions.map((a) => <span key={a}><CheckCircle2 size={13} /> {a}</span>)}
+                    </div>
+                    <div>
+                      <small>Prevention &amp; Safety</small>
+                      {diagnosisResult.preventionSteps.slice(0, 2).map((p) => <span key={p}><ShieldCheck size={13} /> {p}</span>)}
+                    </div>
+                  </div>
+                  <div className="result-actions">
+                    {!reviewRequested ? (
+                      <button
+                        className="review-button"
+                        disabled={reviewMutation.isPending}
+                        onClick={() =>
+                          reviewMutation.mutate({
+                            imageKey: diagnosisResult.imageKey,
+                            crop: diagnosisResult.crop,
+                            aiCondition: diagnosisResult.likelyCondition,
+                            aiConfidence: diagnosisResult.confidence,
+                            farmerNote: "Farmer escalated AI Crop Doctor result for expert verification.",
+                          })
+                        }
+                      >
+                        <UsersRound size={14} /> Send to Agronomist Inbox
+                      </button>
+                    ) : (
+                      <span className="review-confirmed"><CheckCircle2 size={14} /> Sent to Agronomist</span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="bento-card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div className="agri-photo-card" style={{ flexDirection: "row", alignItems: "center" }}>
+                <img src="/images/leaf-disease-sample.jpg" alt="Healthy leaf vs early blight leaf symptoms comparison" style={{ width: 170, height: 118, objectFit: "cover" }} />
+                <div className="agri-photo-card-body">
+                  <strong>Visual Scouting Reference</strong>
+                  <small>Compare concentric brown spots and yellowing leaf margins clearly in bright daylight before capturing your photo.</small>
+                </div>
+              </div>
+
+              <div className="panel-title">
+                <div><h3>Saved Detection History</h3><p>Past diagnoses saved to your plot records</p></div>
+                <select value={activePlotName} onChange={(e) => setSelectedPlot(e.target.value)} style={{ padding: "6px 10px", borderRadius: 8, border: "1px solid var(--border)" }}>
+                  {plots.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
+                </select>
+              </div>
+              <DiagnosisHistory items={historyQuery.data ?? []} loading={historyQuery.isLoading} />
+            </div>
+          </div>
+          <DiseaseRiskWorkspace selectedPlot={activePlotName} lat={liveLocation.lat} lng={liveLocation.lng} historyItems={historyQuery.data ?? []} />
+        </FeaturePage>
+      );
+    }
+
+    if (activeView === "Market rates") {
+      return (
+        <FeaturePage fullWidth eyebrow={tr("market:rates.pageEyebrow")} title="Market Prices & Intelligence" description={tr("market:rates.pageDescription")} icon={TrendingUp} tone="green">
+          <div className="market-toolbar" style={{ flexWrap: "wrap", gap: 10 }}>
+            <select value={marketCommodity} onChange={(e) => setMarketCommodity(e.target.value)} style={{ padding: "8px 12px", borderRadius: 10, border: "1px solid var(--border)" }}>
+              {["Tomato", "Ragi", "Maize", "Chilli", "Onion", "Groundnut"].map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <div className="search-box" style={{ flex: 1, minWidth: 200 }}>
+              <Search size={17} />
+              <input placeholder="Filter by mandi name..." value={marketSearch} onChange={(e) => setMarketSearch(e.target.value)} />
+            </div>
+            <span className={`pill-badge ${marketQuery.data?.isLiveData ? "" : "is-warn"}`}>
+              {marketQuery.data?.isLiveData ? `Live API: ${marketQuery.data.source}` : marketQuery.data?.source === "cached" ? "Cached Live History" : "Demo Benchmark (No API Key)"}
+            </span>
+            <button type="button" className="secondary-button" onClick={() => void marketQuery.refetch()}><RefreshCw size={14} /> Refresh</button>
+          </div>
+
+          <div className="market-table">
+            <div className="market-table-head">
+              <span>{tr("market:rates.colMandi")}</span>
+              <span>Min Price</span>
+              <span>Modal Price</span>
+              <span>Max Price</span>
+              <span>Arrival</span>
+            </div>
+            {filteredMarketRecords.map((row) => (
+              <div className="market-table-row" key={row.mandi}>
+                <span><strong>{row.mandi}</strong><small>{row.commodity} · {row.source}</small></span>
+                <span>{row.minPrice ? formatCurrency(row.minPrice, i18n.language) : "-"}</span>
+                <strong className="table-price">{formatCurrency(row.modalPrice, i18n.language)}<small>{tr("common:perQuintal")}</small></strong>
+                <span>{row.maxPrice ? formatCurrency(row.maxPrice, i18n.language) : "-"}</span>
+                <span>{row.arrivalDate || "Latest"}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="two-col-grid" style={{ marginTop: 14 }}>
+            <div className="bento-card">
+              <h3>Mandi Min / Modal / Max Comparison (₹/q)</h3>
+              <div style={{ height: 220, marginTop: 10 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={filteredMarketRecords.slice(0, 6)}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                    <XAxis dataKey="mandi" tick={{ fontSize: 10 }} />
+                    <YAxis tick={{ fontSize: 10 }} />
+                    <Tooltip />
+                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    <Bar dataKey="minPrice" name="Min ₹" fill="#64748B" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="modalPrice" name="Modal ₹" fill="#16A34A" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="maxPrice" name="Max ₹" fill="#14532D" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="bento-card">
+              <h3>Recorded Modal Price Trend</h3>
+              {marketHistorySeries.length > 0 ? (
+                <div style={{ height: 220, marginTop: 10 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={marketHistorySeries}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                      <XAxis dataKey="date" tick={{ fontSize: 10 }} />
+                      <YAxis tick={{ fontSize: 10 }} />
+                      <Tooltip />
+                      <Line type="monotone" dataKey="modalPrice" name="Modal Price ₹/q" stroke="#14532D" strokeWidth={2} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className="agri-photo-card" style={{ marginTop: 10, flexDirection: "row", alignItems: "center" }}>
+                  <img src="/images/tomato-farm.jpg" alt="Harvested tomatoes for mandi sale" style={{ width: 140, height: 100, objectFit: "cover" }} />
+                  <div className="agri-photo-card-body">
+                    <strong>Mandi Benchmark History</strong>
+                    <small>Configure `CEDA_AGMARKNET_API_KEY` or `DATA_GOV_IN_API_KEY` to build multi-day APMC price charts automatically.</small>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <MandiNegotiationWorkspace trackedExpensesTotal={totalExpenses} onToast={notify} />
+        </FeaturePage>
+      );
+    }
+
+    if (activeView === "Profit planner") {
+      return (
+        <FeaturePage fullWidth eyebrow={tr("market:profit.pageEyebrow")} title="Farm Financial Management" description="Track seed, fertilizer, labour, irrigation, equipment & transportation costs vs harvest sales revenue with CSV export." icon={WalletCards} tone="green">
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+            <button type="button" className="secondary-button" onClick={() => setShowExpenseModal(true)}><Plus size={14} /> Add Expense</button>
+            <button type="button" className="secondary-button" onClick={() => setShowSaleModal(true)}><Plus size={14} /> Add Harvest Sale</button>
+            <button type="button" className="primary-button" onClick={exportFinanceCsv}><Download size={14} /> Download CSV Report</button>
+          </div>
+
+          <div className="profit-layout">
+            <div className="profit-card">
+              <span className="eyebrow">REAL FARM LEDGER P&amp;L</span>
+              <div className="profit-value">{formatCurrency(netProfit, i18n.language)}</div>
+              <span className="profit-label">{netProfit >= 0 ? "Net Profit (Sales − Expenses)" : "Net Cultivation Outlay"}</span>
+              <div className="profit-breakdown">
+                <div><span>Total Expenses</span><strong>{formatCurrency(totalExpenses, i18n.language)}</strong></div>
+                <div><span>Recorded Sales</span><strong>{formatCurrency(totalSales, i18n.language)}</strong></div>
+                <div><span>Entries</span><strong>{expensesList.length} expenses · {salesList.length} sales</strong></div>
+              </div>
+            </div>
+
+            <div className="cost-list">
+              <div className="panel-title">
+                <div><h3>Expense Ledger</h3><p>{totalAcresDisplay}</p></div>
+                <button className="icon-button" onClick={() => setShowExpenseModal(true)} aria-label="Log expense"><Plus size={17} /></button>
+              </div>
+              {expensesList.length === 0 ? (
+                <p className="muted-note">No expenses logged yet across Seed, Fertilizer, Labour, Irrigation, Equipment, and Transportation.</p>
+              ) : (
+                expensesList.map((e) => (
+                  <div className="cost-row" key={e.id}>
+                    <span><strong>{e.label}</strong> <small className="micro-tag">{e.category}</small></span>
+                    <strong>{formatCurrency(e.amount, i18n.language)}</strong>
+                    <button type="button" aria-label="Delete expense" onClick={() => deleteExpenseMutation.mutate({ id: e.id })}><Trash2 size={14} /></button>
+                  </div>
+                ))
+              )}
+
+              {salesList.length > 0 && (
+                <>
+                  <h4 style={{ marginTop: 14, marginBottom: 6 }}>Harvest Sales</h4>
+                  {salesList.map((s) => (
+                    <div className="cost-row" key={s.id}>
+                      <span><strong>{s.crop}</strong> <small>({s.quantityKg} kg @ ₹{s.pricePerQuintal}/q)</small></span>
+                      <strong className="positive">+{formatCurrency(s.totalAmount, i18n.language)}</strong>
+                      <button type="button" aria-label="Delete sale" onClick={() => deleteSaleMutation.mutate({ id: s.id })}><Trash2 size={14} /></button>
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+          </div>
+
+          {expenseBreakdownData.length > 0 && (
+            <div className="bento-card" style={{ marginTop: 14 }}>
+              <h3>Category-Wise Cultivation Cost Breakdown</h3>
+              <div style={{ height: 230 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={expenseBreakdownData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={78} label>
+                      {expenseBreakdownData.map((entry, idx) => <Cell key={entry.name} fill={CHART_COLORS[idx % CHART_COLORS.length]} />)}
+                    </Pie>
+                    <Tooltip formatter={(val: number) => formatCurrency(val, i18n.language)} />
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          <CropProfitSimulator />
+        </FeaturePage>
+      );
+    }
+
+    if (activeView === "Analytics") {
+      return (
+        <FeaturePage eyebrow={tr("reports:analytics.pageEyebrow")} title={tr("reports:analytics.pageTitle")} description={tr("reports:analytics.pageDescription")} icon={BarChart3} tone="blue">
+          <div className="metric-grid">
+            <MetricCard icon={CheckCircle2} label={tr("reports:analytics.tasksCompleted")} value={`${completedTasks}/${tasksList.length}`} note="Database tasks" trend="up" tone="green" />
+            <MetricCard icon={IndianRupee} label={tr("reports:analytics.trackedExpenses")} value={formatCurrency(totalExpenses, i18n.language)} note={`Sales ${formatCurrency(totalSales, i18n.language)}`} trend="neutral" tone="amber" />
+            <MetricCard icon={TrendingUp} label="Net Profit" value={formatCurrency(netProfit, i18n.language)} note={`${plots.length} registered plots`} trend={netProfit >= 0 ? "up" : "neutral"} tone="blue" />
+          </div>
+          {expenseBreakdownData.length > 0 && (
+            <div className="bento-card" style={{ marginTop: 16 }}>
+              <h3>Expense Comparison by Category (₹)</h3>
+              <div style={{ height: 220 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={expenseBreakdownData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                    <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Bar dataKey="value" name="Amount ₹" fill="#16A34A" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+        </FeaturePage>
+      );
+    }
+
+    if (activeView === "Notifications") {
+      return (
+        <FeaturePage eyebrow={tr("notifications:pageEyebrow")} title={tr("notifications:pageTitle")} description={tr("notifications:pageDescription")} icon={Bell} tone="amber">
+          <div className="notification-settings-layout">
+            <div className="bento-card">
+              <div className="card-header">
+                <div><h3>All Farm Notifications ({notificationsQuery.data?.length ?? 0})</h3><small>Weather, low moisture, disease alerts, market &amp; sensor connectivity</small></div>
+                <button type="button" className="ghost-btn small-btn" onClick={() => markNotifReadMutation.mutate({})}>Mark all read</button>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {(notificationsQuery.data ?? []).length === 0 ? (
+                  <p className="muted-note">No notifications yet. Alerts trigger automatically for low moisture, low battery, disease severity, or harvest reminders.</p>
+                ) : (
+                  (notificationsQuery.data ?? []).map((n: Record<string, unknown>) => (
+                    <div key={String(n.id)} className={`notification-item ${n.severity === "critical" ? "severe-alert" : "irrigation-alert"}`} style={{ opacity: n.isRead ? 0.72 : 1 }}>
+                      <span className="notification-icon"><Bell size={16} /></span>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                          <strong>{String(n.title)}</strong>
+                          <span className="micro-tag">{String(n.category)}</span>
+                        </div>
+                        <p>{String(n.message)}</p>
+                        <small>{new Date(String(n.createdAt)).toLocaleString()}</small>
+                      </div>
+                      {!n.isRead && <button type="button" className="ghost-btn small-btn" onClick={() => markNotifReadMutation.mutate({ id: Number(n.id) })}>Read</button>}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <section className="bento-card notification-preferences">
+              <div className="panel-title"><div><span className="eyebrow">{tr("notifications:deliveryEyebrow")}</span><h3>{tr("notifications:deliveryTitle")}</h3><p>{tr("notifications:deliverySub")}</p></div><Bell className="muted-icon" size={21} /></div>
+              <label>{tr("notifications:phoneLabel")}<input value={notificationPhone} onChange={(e) => setNotificationPhone(e.target.value)} placeholder="+919876543210" /></label>
+              <label>{tr("notifications:channelLabel")}
+                <select value={notificationChannel} onChange={(e) => setNotificationChannel(e.target.value as typeof notificationChannel)}>
+                  <option value="in_app">{tr("notifications:inAppOnly")}</option>
+                  <option value="sms">SMS</option>
+                  <option value="whatsapp">WhatsApp</option>
+                </select>
+              </label>
+              <div className="notification-preference-actions">
+                <button className="primary-button" onClick={() => notificationPreferencesMutation.mutate({ phoneNumber: notificationPhone || null, notificationChannel })} disabled={notificationPreferencesMutation.isPending}>
+                  {tr("settings:profilePage.savePrefs")}
+                </button>
+                {notificationChannel !== "in_app" && (
+                  <button className="secondary-button" onClick={() => notificationTestMutation.mutate({ channel: notificationChannel, phoneNumber: notificationPhone })} disabled={notificationTestMutation.isPending}>
+                    {tr("settings:profilePage.sendTest")}
+                  </button>
+                )}
+              </div>
+              <small className="data-source-note">{tr("notifications:twilioDisclaimer")}</small>
+            </section>
+          </div>
+        </FeaturePage>
+      );
+    }
+
+    if (activeView === "Profile") {
+      return (
+        <FeaturePage eyebrow={tr("settings:profilePage.pageEyebrow")} title={tr("settings:profilePage.pageTitle")} description={tr("settings:profilePage.pageDescription")} icon={UserRound} tone="green">
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 10 }}>
+            <button type="button" className="ghost-btn" onClick={() => setShowSettingsPanel(true)}><Settings size={15} /> Moisture Thresholds</button>
+            <button type="button" className="ghost-btn" onClick={() => void logout()}><LogOut size={15} /> Sign Out</button>
+          </div>
+          <FarmerProfile
+            name={profileName}
+            location={profileLocation}
+            language={profileLanguage}
+            avatarUrl={user?.avatarUrl ?? null}
+            phone={notificationPhone}
+            channel={notificationChannel}
+            profileSaving={profileMutation.isPending}
+            avatarSaving={avatarMutation.isPending}
+            saving={notificationPreferencesMutation.isPending}
+            testing={notificationTestMutation.isPending}
+            alertHistory={alertHistoryQuery.data ?? []}
+            alertHistoryLoading={alertHistoryQuery.isLoading}
+            signInHistory={signInHistoryQuery.data ?? []}
+            signInHistoryLoading={signInHistoryQuery.isLoading}
+            retryingId={alertRetryMutation.isPending ? alertRetryMutation.variables?.id ?? null : null}
+            onNameChange={setProfileName}
+            onLocationChange={setProfileLocation}
+            onLanguageChange={setProfileLanguage}
+            onAvatarUpload={(imageDataUrl) => avatarMutation.mutate({ imageDataUrl })}
+            onPhoneChange={setNotificationPhone}
+            onChannelChange={setNotificationChannel}
+            onProfileSave={() => profileMutation.mutate({ name: profileName, farmLocation: profileLocation, preferredLanguage: profileLanguage })}
+            onSave={() => notificationPreferencesMutation.mutate({ phoneNumber: notificationPhone || null, notificationChannel })}
+            onTest={() => notificationTestMutation.mutate({ channel: notificationChannel as "sms" | "whatsapp", phoneNumber: notificationPhone })}
+            onRetry={(id) => alertRetryMutation.mutate({ id })}
+            onToast={notify}
+            onResetScrollPositions={resetScrollPositions}
+          />
+        </FeaturePage>
+      );
+    }
+
+    // Default: My Farm
+    return (
+      <FeaturePage fullWidth eyebrow={tr("farm:myFarm.eyebrow")} title="My Farms & Interactive Field Map" description="Inspect satellite imagery, individual plot boundaries, live IoT sensor positions, irrigation zones & nearby mandis." icon={Sprout} tone="green">
+        <div className="farm-overview">
+          <div className="farm-map live-map" style={{ minHeight: 420 }}>
+            <MapView
+              initialCenter={liveLocation}
+              initialZoom={14}
+              plots={mapPlotFeatures}
+              markets={mapMarketMarkers}
+              weatherBadge={`${weatherQuery.data?.temperature ?? 28}°C · ${rainProbability}% rain`}
+              onSelectPlot={(id) => {
+                const found = plots.find((p) => p.id === id);
+                if (found) setSelectedPlot(found.name);
+              }}
+            />
+            <div className="map-live-chip"><span className="online-dot" /> {farmLocation.loading ? "Detecting GPS…" : `${plots.length} Plot(s) · ${NEARBY_MANDI_COORDS.length} Mandis`}</div>
+          </div>
+
+          <div className="farm-details">
+            <div className="farm-detail-header">
+              <div>
+                <span className="eyebrow">{farmerLocationDisplay.toUpperCase()}</span>
+                <h3>{totalAcresDisplay}</h3>
+                <p><MapPin size={14} /> {farmsQuery.data?.length ?? 0} registered farm(s)</p>
+              </div>
+              <div className="fm-form-actions">
+                <button className="secondary-button" onClick={() => setShowFarmModal(true)}><Plus size={15} /> Register Farm</button>
+                <button
+                  className="primary-button"
+                  onClick={() => {
+                    setEditingPlotId(null);
+                    setPlotDraft({ name: "", crop: "Tomato", areaAcres: "1.5", soilType: "Red loam", growthStage: "Seedling", irrigationMethod: "drip", latitude: String(liveLocation.lat), longitude: String(liveLocation.lng) });
+                    setShowPlotModal(true);
+                  }}
+                >
+                  <Plus size={16} /> {tr("farm:myFarm.addPlot")}
+                </button>
+              </div>
+            </div>
+
+            <div className="overlay-insights">
+              <OverlayInsight name={tr("farm:myFarm.weather")} detail={`${weatherQuery.data?.temperature ?? "--"}°C · ${rainProbability}% rain`} tone="weather" />
+              <OverlayInsight name={tr("farm:myFarm.irrigation")} detail={`${irrigationRecommendation.status} · ${hasRealMoisture ? `${soilMoisture}% moisture` : "Pending"}`} tone="irrigation" />
+              <OverlayInsight name={tr("farm:myFarm.soilSensors")} detail={soilHealthScore !== null ? `Soil score ${soilHealthScore}/100` : "Tap Soil health to log test"} tone="soil" />
+            </div>
+
+            <div className="plot-list">
+              {plots.length === 0 ? (
+                <p className="muted-note">No plots registered yet. Click Add Plot to pin your field.</p>
+              ) : (
+                plots.map((plot) => {
+                  const r = readingsQuery.data?.find((x) => x.plotId === plot.id);
+                  return (
+                    <div className="plot-card" key={plot.id}>
+                      <span className="plot-avatar tomato">{plot.crop.slice(0, 1).toUpperCase()}</span>
+                      <div style={{ flex: 1 }}>
+                        <strong>{plot.name}</strong>
+                        <small>{plot.crop} · {plot.areaAcres} acres · {plot.soilType} · {plot.growthStage}</small>
+                      </div>
+                      <span className="plot-health">{r ? `${r.moisture}% moisture` : "No telemetry"}</span>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        title="Edit plot"
+                        onClick={() => {
+                          setEditingPlotId(plot.id);
+                          setPlotDraft({
+                            name: plot.name,
+                            crop: plot.crop,
+                            areaAcres: String(plot.areaAcres),
+                            soilType: plot.soilType,
+                            growthStage: plot.growthStage,
+                            irrigationMethod: plot.irrigationMethod ?? "drip",
+                            latitude: plot.latitude ?? "",
+                            longitude: plot.longitude ?? "",
+                          });
+                          setShowPlotModal(true);
+                        }}
+                      >
+                        <Edit3 size={14} />
+                      </button>
+                      <button type="button" className="icon-button" title="Delete plot" onClick={() => deletePlotMutation.mutate({ id: plot.id })}>
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      </FeaturePage>
+    );
   };
+
+  const primaryItems = navItems.filter((item) => item.group === "primary");
+  const advancedItems = navItems.filter((item) => item.group === "advanced");
+  const ecosystemItems = navItems.filter(
+    (item) => item.group === "ecosystem" && !("adminOnly" in item && item.adminOnly && user?.role !== "admin"),
+  );
 
   return (
     <div className="app-shell" onTouchStart={handleShellTouchStart} onTouchEnd={handleShellTouchEnd}>
       <aside className={`sidebar ${sidebarOpen ? "open" : ""}`} onTouchStart={handleSidebarTouchStart} onTouchEnd={handleSidebarTouchEnd}>
-        <div className="brand"><div className="brand-mark"><Sprout size={22} /></div><div><strong>{tr("navigation:brandName")}</strong><span>{tr("navigation:brandSub")}</span></div><button className="close-sidebar" onClick={() => setSidebarOpen(false)} aria-label={tr("navigation:closeMenu")}><X size={18} /></button></div>
-        <div className="sidebar-scroll-hint">{tr("navigation:scrollHint")}</div>
-        <nav className="side-nav"><span className="nav-caption">{tr("navigation:workspaceCaption")}</span>{navItems.map(({ label, icon: Icon }) => <button key={label} className={`nav-item ${activeView === label ? "active" : ""}`} onClick={() => goTo(label)}><Icon size={18} /><span>{tr(`navigation:items.${label}`)}</span>{label === "Diagnose crop" && <span className="nav-dot" />}</button>)}</nav>
-        <div className="sidebar-bottom"><button className="nav-item" onClick={() => notify(tr("navigation:helpOpeningSoon"))}><BookOpen size={18} /><span>{tr("navigation:farmerLearning")}</span></button><button className="nav-item" onClick={() => setShowSettingsPanel(true)}><Settings size={18} /><span>{tr("navigation:settings")}</span></button><div className="offline-card"><div className="offline-row"><span className="online-dot" /> <strong>{tr("navigation:offlineReady")}</strong><MoreHorizontal size={15} /></div><p>{tr("navigation:offlineDesc")}</p></div><button className="profile-row" onClick={() => goTo("Profile")}><span className="profile-avatar">{farmerInitial}</span><span><strong>{farmerDisplayName}</strong><small>{farmerLocationDisplay}</small></span><MoreHorizontal size={18} /></button></div>
+        <div className="brand">
+          <div className="brand-mark"><Sprout size={22} /></div>
+          <div><strong>{tr("navigation:brandName")}</strong><span>Smart Agriculture. Better Tomorrow.</span></div>
+          <button className="close-sidebar" onClick={() => setSidebarOpen(false)} aria-label={tr("navigation:closeMenu")}><X size={18} /></button>
+        </div>
+
+        <nav className="side-nav">
+          <div className="nav-group-label">Core Platform</div>
+          {primaryItems.map(({ label, icon: Icon }) => (
+            <button key={label} className={`nav-item ${activeView === label ? "active" : ""}`} onClick={() => goTo(label)}>
+              <Icon size={18} />
+              <span>{tr(`navigation:items.${label}`)}</span>
+              {label === "Notifications" && unreadNotifs > 0 && <span className="nav-dot" />}
+            </button>
+          ))}
+
+          <button
+            type="button"
+            className="nav-group-label"
+            style={{ background: "transparent", width: "100%", textAlign: "left", display: "flex", justifyContent: "space-between", alignItems: "center" }}
+            onClick={() => setShowMoreNav((s) => !s)}
+          >
+            <span>AI &amp; Precision Ecosystem</span>
+            <ChevronDown size={13} style={{ transform: showMoreNav ? "rotate(180deg)" : "none", transition: "transform .16s" }} />
+          </button>
+
+          {showMoreNav && (
+            <>
+              {advancedItems.map(({ label, icon: Icon }) => (
+                <button key={label} className={`nav-item ${activeView === label ? "active" : ""}`} onClick={() => goTo(label)}>
+                  <Icon size={18} />
+                  <span>{tr(`navigation:items.${label}`)}</span>
+                </button>
+              ))}
+              {ecosystemItems.map(({ label, icon: Icon }) => (
+                <button key={label} className={`nav-item ${activeView === label ? "active" : ""}`} onClick={() => goTo(label)}>
+                  <Icon size={18} />
+                  <span>{tr(`navigation:items.${label}`)}</span>
+                </button>
+              ))}
+            </>
+          )}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <button className="nav-item" onClick={() => setShowSettingsPanel(true)}><Settings size={18} /><span>{tr("navigation:settings")}</span></button>
+          <button className="profile-row" onClick={() => goTo("Profile")}>
+            <span className="profile-avatar">{farmerInitial}</span>
+            <span><strong>{farmerDisplayName}</strong><small>{farmerLocationDisplay}</small></span>
+            <MoreHorizontal size={18} />
+          </button>
+        </div>
       </aside>
+
       {sidebarOpen && <button className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} aria-label={tr("navigation:closeMenu")} />}
+
       <div className="main-area">
-        <header className="topbar"><button className="mobile-menu" onClick={() => setSidebarOpen(true)} aria-label={tr("navigation:openMenu")}><Menu size={21} /></button><div className="mobile-brand"><div className="brand-mark"><Sprout size={19} /></div><strong>{tr("navigation:brandName")}</strong></div><div className="topbar-actions"><span className="sync-status"><span className="online-dot" /> {tr("navigation:syncedAgo")}</span><ThemeToggle compact /><LanguageSwitcher compact onChanged={(_, nativeLabel) => notify(tr("notifications:toasts.languageChanged", { language: nativeLabel }))} /><button className="notification-button" onClick={() => setInboxOpen(true)} aria-label={tr("navigation:items.Agronomist inbox")}><Bell size={19} />{unreadInbox > 0 && <span>{unreadInbox}</span>}</button><button className="top-profile" onClick={() => goTo("Profile")} aria-label={tr("navigation:items.Profile")}>{farmerInitial}</button></div></header>
-        <main className="page-content"><div className="breadcrumb"><span>{tr("navigation:farmerWorkspace")}</span><ChevronRight size={14} /><strong>{tr(`navigation:items.${activeView}`)}</strong></div>{activeView === "Overview" ? renderOverview() : renderFeature()}</main>{notificationOpen && <NotificationCenter rainProbability={rainProbability} temperature={weatherQuery.data?.temperature ?? 28} onClose={() => setNotificationOpen(false)} />}
-        <button className="assistant-launcher" onClick={() => setAssistantOpen((open) => !open)}><SparklesIcon /><span>{tr("dashboard:assistant.launcher")}</span></button>{assistantOpen && <FarmerAssistant language={assistantLanguage} setLanguage={setAssistantLanguage} messages={assistantMessages} loading={assistantMutation.isPending} escalating={escalateMutation.isPending} onAsk={askAssistant} onEscalate={escalateAssistant} onTranscribeAudio={transcribeAudio} onClose={() => setAssistantOpen(false)} />}
+        <header className="topbar">
+          <button className="mobile-menu" onClick={() => setSidebarOpen(true)} aria-label={tr("navigation:openMenu")}><Menu size={21} /></button>
+          <div className="mobile-brand"><div className="brand-mark"><Sprout size={19} /></div><strong>{tr("navigation:brandName")}</strong></div>
+
+          {/* Global Command Search */}
+          <div className="global-search">
+            <div className="global-search-box">
+              <Search size={15} color="#64748B" />
+              <input
+                type="search"
+                value={globalQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+                onChange={(e) => setGlobalQuery(e.target.value)}
+                placeholder="Search crops, plots, mandis, tools..."
+                aria-label="Global search"
+              />
+            </div>
+            {searchFocused && searchResults.length > 0 && (
+              <div className="global-search-results">
+                {searchResults.map((res, idx) => (
+                  <button key={`${res.kind}-${res.label}-${idx}`} type="button" className="global-search-item" onMouseDown={res.action}>
+                    <span><strong>{res.label}</strong><br /><small style={{ color: "var(--muted-foreground)" }}>{res.sub}</small></span>
+                    <span className="micro-tag">{res.kind}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="topbar-actions">
+            <span className="sync-status" title={`Real-time transport: ${realtimeStatus}`}>
+              <span className="online-dot" />
+              {realtimeStatus === "live-ws" ? "Live WS" : realtimeStatus === "live-sse" ? "Live Stream" : "Sync Ready"}
+            </span>
+            <LanguageSwitcher compact onChanged={(_, nativeLabel) => notify(tr("notifications:toasts.languageChanged", { language: nativeLabel }))} />
+            <ThemeToggle compact />
+            <button className="notification-button" onClick={() => setNotificationOpen((o) => !o)} aria-label="Notifications">
+              <Bell size={19} />{unreadNotifs > 0 && <span>{unreadNotifs}</span>}
+            </button>
+
+            <div className="profile-pill-wrap">
+              <button type="button" className="profile-pill-btn" onClick={() => setProfileMenuOpen((o) => !o)}>
+                <span className="top-profile">{farmerInitial}</span>
+                <span><strong>{farmerDisplayName}</strong><small>{user?.role === "admin" ? "Admin" : "Farmer"}</small></span>
+                <ChevronDown size={13} />
+              </button>
+              {profileMenuOpen && (
+                <div className="profile-dropdown">
+                  <button type="button" onClick={() => { setProfileMenuOpen(false); goTo("Profile"); }}><UserRound size={14} /> Farmer Profile</button>
+                  <button type="button" onClick={() => { setProfileMenuOpen(false); goTo("Notifications"); }}><Bell size={14} /> Notifications</button>
+                  <button type="button" onClick={() => { setProfileMenuOpen(false); setShowSettingsPanel(true); }}><SlidersHorizontal size={14} /> Threshold Settings</button>
+                  {user?.role === "admin" && (
+                    <button type="button" onClick={() => { setProfileMenuOpen(false); goTo("Admin insights"); }}><ShieldCheck size={14} /> Admin Console</button>
+                  )}
+                  <button type="button" className="danger" onClick={() => { setProfileMenuOpen(false); void logout(); }}><LogOut size={14} /> Sign Out</button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <main className="page-content">
+          <div className="breadcrumb">
+            <span>{user?.role === "admin" ? "Admin & Agronomist Workspace" : "NAMMA RYTHA"}</span>
+            <ChevronRight size={14} />
+            <strong>{tr(`navigation:items.${activeView}`)}</strong>
+          </div>
+          <AnimatePresence mode="wait">
+            <motion.div key={activeView} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }}>
+              {activeView === "Overview" ? renderOverview() : renderFeature()}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+
+        {/* Farmer-First Smartphone Bottom Navigation: Home | My Farm | AI Assistant | Market | Profile */}
+        <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+          <button className={activeView === "Overview" ? "is-active" : ""} onClick={() => goTo("Overview")}><Activity size={18} /><span>Home</span></button>
+          <button className={activeView === "My Farm" ? "is-active" : ""} onClick={() => goTo("My Farm")}><Sprout size={18} /><span>My Farm</span></button>
+          <button className={activeView === "AI Assistant" ? "is-active" : ""} onClick={() => goTo("AI Assistant")}><Bot size={18} /><span>AI Assistant</span></button>
+          <button className={activeView === "Market rates" ? "is-active" : ""} onClick={() => goTo("Market rates")}><TrendingUp size={18} /><span>Market</span></button>
+          <button className={activeView === "Profile" ? "is-active" : ""} onClick={() => goTo("Profile")}><UserRound size={18} /><span>Profile</span></button>
+        </nav>
+
+        {notificationOpen && (
+          <NotificationCenter
+            items={(notificationsQuery.data ?? []) as Array<Record<string, unknown>>}
+            rainProbability={rainProbability}
+            temperature={weatherQuery.data?.temperature ?? 28}
+            onMarkAll={() => markNotifReadMutation.mutate({})}
+            onOpenAll={() => {
+              setNotificationOpen(false);
+              goTo("Notifications");
+            }}
+            onClose={() => setNotificationOpen(false)}
+          />
+        )}
+
+        <button className="assistant-launcher" onClick={() => setAssistantOpen((open) => !open)}>
+          <Sparkles size={16} /><span>{tr("dashboard:assistant.launcher")}</span>
+        </button>
+
+        {assistantOpen && (
+          <FarmerAssistant
+            language={assistantLanguage}
+            setLanguage={setAssistantLanguage}
+            messages={assistantMessages}
+            loading={assistantMutation.isPending}
+            escalating={escalateMutation.isPending}
+            onAsk={askAssistant}
+            onEscalate={escalateAssistant}
+            onTranscribeAudio={transcribeAudio}
+            onClose={() => setAssistantOpen(false)}
+          />
+        )}
       </div>
-      {showSettingsPanel && <ThresholdSettings crop={settingsCrop} stage={settingsStage} thresholds={thresholds} presets={thresholdPresets} setCrop={setSettingsCrop} setStage={setSettingsStage} onChange={(value) => setThresholds((current) => ({ ...current, [settingsCrop]: { ...current[settingsCrop], [settingsStage]: value } }))} onApplyPreset={(preset) => setThresholds((current) => ({ ...current, [preset.crop]: preset.values }))} onClose={() => setShowSettingsPanel(false)} />}
-      {showPrintReport && <PrintableIrrigationReport plot={selectedPlot} crop={selectedCrop} stage={selectedStage} moisture={soilMoisture} threshold={moistureThreshold} recommendation={irrigationRecommendation} temperature={weatherQuery.data?.temperature ?? 28} rainProbability={rainProbability} fetchedAt={weatherQuery.data?.fetchedAt} />}
-      {showTaskModal && <Modal title={tr("dashboard:modals.addTaskTitle")} onClose={() => setShowTaskModal(false)}><label>{tr("dashboard:modals.taskName")}<input value={customTask.title} onChange={(event) => setCustomTask((current) => ({ ...current, title: event.target.value }))} placeholder={tr("dashboard:modals.taskPlaceholder")} /></label><label>{tr("dashboard:modals.taskWhen")}<input value={customTask.detail} onChange={(event) => setCustomTask((current) => ({ ...current, detail: event.target.value }))} placeholder={tr("dashboard:modals.taskWhenPlaceholder")} /></label><button className="primary-button full-width" onClick={addTask}>{tr("dashboard:modals.saveReminder")} <Check size={16} /></button></Modal>}
-      {showExpenseModal && <Modal title={tr("dashboard:modals.addExpenseTitle")} onClose={() => setShowExpenseModal(false)}><label>{tr("dashboard:modals.expenseCategory")}<input value={expenseDraft.label} onChange={(event) => setExpenseDraft((current) => ({ ...current, label: event.target.value }))} placeholder={tr("dashboard:modals.expensePlaceholder")} /></label><label>{tr("dashboard:modals.expenseAmount")}<input type="number" value={expenseDraft.amount} onChange={(event) => setExpenseDraft((current) => ({ ...current, amount: event.target.value }))} placeholder="1500" /></label><button className="primary-button full-width" onClick={addExpense}>{tr("dashboard:modals.saveExpense")} <Check size={16} /></button></Modal>}
-      {showPlotModal && <Modal title={tr("dashboard:modals.addPlotTitle")} onClose={() => setShowPlotModal(false)}><label>{tr("dashboard:modals.plotName")}<input value={plotName} onChange={(event) => setPlotName(event.target.value)} placeholder={tr("dashboard:modals.plotPlaceholder")} /></label><label>{tr("dashboard:modals.growingCrop")}<select value={plotCrop} onChange={(event) => setPlotCrop(event.target.value)}><option value="Tomato">{tr("common:crops.Tomato")}</option><option value="Ragi">{tr("common:crops.Ragi")}</option><option value="Maize">{tr("common:crops.Maize")}</option></select></label><label>{tr("dashboard:modals.areaAcres")}<input type="number" min="1" value={plotArea} onChange={(event) => setPlotArea(event.target.value)} /></label><button className="primary-button full-width" disabled={createPlotMutation.isPending} onClick={() => createPlotMutation.mutate({ name: plotName || "New plot", crop: plotCrop, areaAcres: Number(plotArea), soilType: "Loamy", growthStage: "Seedling" })}>{createPlotMutation.isPending ? tr("common:saving") : tr("dashboard:modals.savePlot")} <Check size={16} /></button></Modal>}
+
+      {showSettingsPanel && (
+        <ThresholdSettings
+          crop={settingsCrop}
+          stage={settingsStage}
+          thresholds={thresholds}
+          presets={thresholdPresets}
+          setCrop={setSettingsCrop}
+          setStage={setSettingsStage}
+          onChange={(value) => setThresholds((current) => ({ ...current, [settingsCrop]: { ...current[settingsCrop], [settingsStage]: value } }))}
+          onApplyPreset={(preset) => setThresholds((current) => ({ ...current, [preset.crop]: preset.values }))}
+          onClose={() => setShowSettingsPanel(false)}
+        />
+      )}
+
+      {showPrintReport && (
+        <PrintableIrrigationReport
+          plot={activePlotName}
+          crop={selectedCrop}
+          stage={selectedStage}
+          moisture={soilMoisture}
+          threshold={moistureThreshold}
+          recommendation={irrigationRecommendation}
+          temperature={weatherQuery.data?.temperature ?? 28}
+          rainProbability={rainProbability}
+        />
+      )}
+
+      {showTaskModal && (
+        <Modal title={tr("dashboard:modals.addTaskTitle")} onClose={() => setShowTaskModal(false)}>
+          <label>{tr("dashboard:modals.taskName")}<input value={customTask.title} onChange={(e) => setCustomTask((c) => ({ ...c, title: e.target.value }))} placeholder={tr("dashboard:modals.taskPlaceholder")} /></label>
+          <label>{tr("dashboard:modals.taskWhen")}<input value={customTask.detail} onChange={(e) => setCustomTask((c) => ({ ...c, detail: e.target.value }))} placeholder={tr("dashboard:modals.taskWhenPlaceholder")} /></label>
+          <label>Due date<input type="date" value={customTask.dueDate} onChange={(e) => setCustomTask((c) => ({ ...c, dueDate: e.target.value }))} /></label>
+          <button
+            className="primary-button full-width"
+            disabled={!customTask.title.trim() || createTaskMutation.isPending}
+            onClick={() => createTaskMutation.mutate({ title: customTask.title.trim(), detail: customTask.detail.trim() || undefined, dueDate: customTask.dueDate })}
+          >
+            {tr("dashboard:modals.saveReminder")} <Check size={16} />
+          </button>
+        </Modal>
+      )}
+
+      {showExpenseModal && (
+        <Modal title={tr("dashboard:modals.addExpenseTitle")} onClose={() => setShowExpenseModal(false)}>
+          <label>Category
+            <select value={expenseDraft.category} onChange={(e) => setExpenseDraft((c) => ({ ...c, category: e.target.value }))}>
+              {EXPENSE_CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
+            </select>
+          </label>
+          <label>Expense description<input value={expenseDraft.label} onChange={(e) => setExpenseDraft((c) => ({ ...c, label: e.target.value }))} placeholder="e.g. Organic compost bags" /></label>
+          <label>{tr("dashboard:modals.expenseAmount")}<input type="number" min="1" value={expenseDraft.amount} onChange={(e) => setExpenseDraft((c) => ({ ...c, amount: e.target.value }))} placeholder="1500" /></label>
+          <button
+            className="primary-button full-width"
+            disabled={!expenseDraft.label.trim() || Number(expenseDraft.amount) <= 0 || addExpenseMutation.isPending}
+            onClick={() => addExpenseMutation.mutate({ category: expenseDraft.category, label: expenseDraft.label.trim(), amount: Math.round(Number(expenseDraft.amount)) })}
+          >
+            {tr("dashboard:modals.saveExpense")} <Check size={16} />
+          </button>
+        </Modal>
+      )}
+
+      {showSaleModal && (
+        <Modal title="Log Harvest Sale" onClose={() => setShowSaleModal(false)}>
+          <label>Crop<input value={saleDraft.crop} onChange={(e) => setSaleDraft((s) => ({ ...s, crop: e.target.value }))} /></label>
+          <label>Quantity (kg)<input type="number" min="1" value={saleDraft.quantityKg} onChange={(e) => setSaleDraft((s) => ({ ...s, quantityKg: e.target.value }))} placeholder="500" /></label>
+          <label>Sale Price (₹/quintal)<input type="number" min="1" value={saleDraft.pricePerQuintal} onChange={(e) => setSaleDraft((s) => ({ ...s, pricePerQuintal: e.target.value }))} placeholder="2600" /></label>
+          <button
+            className="primary-button full-width"
+            disabled={Number(saleDraft.quantityKg) <= 0 || Number(saleDraft.pricePerQuintal) <= 0 || addSaleMutation.isPending}
+            onClick={() => {
+              const qty = Math.round(Number(saleDraft.quantityKg));
+              const rate = Math.round(Number(saleDraft.pricePerQuintal));
+              addSaleMutation.mutate({ crop: saleDraft.crop.trim() || "Tomato", quantityKg: qty, pricePerQuintal: rate, totalAmount: Math.round((qty / 100) * rate) });
+            }}
+          >
+            Save Sale Revenue <Check size={16} />
+          </button>
+        </Modal>
+      )}
+
+      {showFarmModal && (
+        <Modal title="Register Farm" onClose={() => setShowFarmModal(false)}>
+          <label>Farm Name<input value={farmDraft.name} onChange={(e) => setFarmDraft((f) => ({ ...f, name: e.target.value }))} placeholder="Green Valley Farm" /></label>
+          <label>Village / District<input value={farmDraft.location} onChange={(e) => setFarmDraft((f) => ({ ...f, location: e.target.value }))} placeholder="Kolar, Karnataka" /></label>
+          <label>Total Acres<input type="number" step="0.5" min="0.5" value={farmDraft.totalAcres} onChange={(e) => setFarmDraft((f) => ({ ...f, totalAcres: e.target.value }))} /></label>
+          <button
+            className="primary-button full-width"
+            disabled={!farmDraft.name.trim() || !farmDraft.location.trim() || createFarmMutation.isPending}
+            onClick={() => createFarmMutation.mutate({ name: farmDraft.name.trim(), location: farmDraft.location.trim(), totalAcres: Number(farmDraft.totalAcres) || 1, soilType: farmDraft.soilType, waterSource: farmDraft.waterSource })}
+          >
+            Save Farm <Check size={16} />
+          </button>
+        </Modal>
+      )}
+
+      {showPlotModal && (
+        <Modal title={editingPlotId ? "Edit Farm Plot" : tr("dashboard:modals.addPlotTitle")} onClose={() => { setShowPlotModal(false); setEditingPlotId(null); }}>
+          <label>{tr("dashboard:modals.plotName")}<input value={plotDraft.name} onChange={(e) => setPlotDraft((p) => ({ ...p, name: e.target.value }))} placeholder="Plot C · Chilli" /></label>
+          <label>{tr("dashboard:modals.growingCrop")}
+            <select value={plotDraft.crop} onChange={(e) => setPlotDraft((p) => ({ ...p, crop: e.target.value }))}>
+              {["Tomato", "Ragi", "Maize", "Chilli", "Onion", "Groundnut"].map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+          <label>{tr("dashboard:modals.areaAcres")}<input type="number" step="0.5" min="0.5" value={plotDraft.areaAcres} onChange={(e) => setPlotDraft((p) => ({ ...p, areaAcres: e.target.value }))} /></label>
+          <label>Growth Stage
+            <select value={plotDraft.growthStage} onChange={(e) => setPlotDraft((p) => ({ ...p, growthStage: e.target.value }))}>
+              {cropStages.map((st) => <option key={st} value={st}>{st}</option>)}
+            </select>
+          </label>
+          <label>Irrigation Method
+            <select value={plotDraft.irrigationMethod} onChange={(e) => setPlotDraft((p) => ({ ...p, irrigationMethod: e.target.value }))}>
+              <option value="drip">Drip Irrigation</option>
+              <option value="sprinkler">Sprinkler</option>
+              <option value="rainfed">Rainfed</option>
+            </select>
+          </label>
+          <button
+            className="primary-button full-width"
+            disabled={createPlotMutation.isPending || updatePlotMutation.isPending}
+            onClick={() => {
+              if (editingPlotId) {
+                updatePlotMutation.mutate({
+                  id: editingPlotId,
+                  name: plotDraft.name || "Updated plot",
+                  crop: plotDraft.crop,
+                  areaAcres: Number(plotDraft.areaAcres) || 1,
+                  soilType: plotDraft.soilType,
+                  growthStage: plotDraft.growthStage,
+                  irrigationMethod: plotDraft.irrigationMethod,
+                });
+              } else {
+                createPlotMutation.mutate({
+                  name: plotDraft.name || `Plot · ${plotDraft.crop}`,
+                  crop: plotDraft.crop,
+                  areaAcres: Number(plotDraft.areaAcres) || 1,
+                  soilType: plotDraft.soilType,
+                  growthStage: plotDraft.growthStage,
+                  irrigationMethod: plotDraft.irrigationMethod,
+                  latitude: plotDraft.latitude || undefined,
+                  longitude: plotDraft.longitude || undefined,
+                });
+              }
+            }}
+          >
+            {editingPlotId ? "Update Plot" : tr("dashboard:modals.savePlot")} <Check size={16} />
+          </button>
+        </Modal>
+      )}
+
       {showManualLocationModal && (
         <Modal title="Set Farm Location" onClose={() => setShowManualLocationModal(false)}>
-          <label>
-            Village, Taluk, District
-            <input
-              value={manualLocationDraft}
-              onChange={(event) => setManualLocationDraft(event.target.value)}
-              placeholder="e.g. Doddaballapur, Bengaluru Rural, Karnataka"
-            />
-          </label>
+          <label>Village, Taluk, District<input value={manualLocationDraft} onChange={(e) => setManualLocationDraft(e.target.value)} placeholder="e.g. Doddaballapur, Karnataka" /></label>
           <div className="fm-form-actions" style={{ marginTop: 12 }}>
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => {
-                void farmLocation.refreshLocation({ force: true });
-                setShowManualLocationModal(false);
-              }}
-            >
-              <RefreshCw size={14} /> Use GPS instead
-            </button>
+            <button type="button" className="secondary-button" onClick={() => { void farmLocation.refreshLocation({ force: true }); setShowManualLocationModal(false); }}><RefreshCw size={14} /> Use GPS instead</button>
             <button
               type="button"
               className="primary-button"
@@ -814,17 +2258,62 @@ export default function Home() {
           </div>
         </Modal>
       )}
-      {showDiagnosisModal && <DiagnosisModal image={diagnosisImage} setImage={setDiagnosisImage} setVisualHints={setDiagnosisVisualHints} loading={diagnosisMutation.isPending} status={analysisStatus} selectedPlot={selectedPlot} onClose={() => setShowDiagnosisModal(false)} onSubmit={(crop, plotName, symptoms, language) => { setSelectedPlot(plotName); setShowDiagnosisModal(false); diagnosisMutation.mutate({ imageDataUrl: diagnosisImage, crop, plotName, symptoms, language, visualHints: diagnosisVisualHints }); }} />}
-      {inboxOpen && <AgronomistInbox requests={inboxQuery.data ?? []} loading={inboxQuery.isLoading} onRead={(id) => markInboxReadMutation.mutate({ id })} onSubmit={submitInboxRequest} onClose={() => setInboxOpen(false)} />}
+
+      {showDiagnosisModal && (
+        <DiagnosisModal
+          plots={plots.map((p) => p.name)}
+          image={diagnosisImage}
+          setImage={setDiagnosisImage}
+          setVisualHints={setDiagnosisVisualHints}
+          loading={diagnosisMutation.isPending}
+          status={analysisStatus}
+          selectedPlot={activePlotName}
+          onClose={() => setShowDiagnosisModal(false)}
+          onSubmit={(crop, plotName, symptoms, language) => {
+            setSelectedPlot(plotName);
+            setShowDiagnosisModal(false);
+            diagnosisMutation.mutate({ imageDataUrl: diagnosisImage, crop, plotName, symptoms, language, visualHints: diagnosisVisualHints });
+          }}
+        />
+      )}
+
+      {inboxOpen && (
+        <AgronomistInbox
+          requests={inboxQuery.data ?? []}
+          loading={inboxQuery.isLoading}
+          onRead={(id) => markInboxReadMutation.mutate({ id })}
+          onSubmit={submitInboxRequest}
+          onClose={() => setInboxOpen(false)}
+        />
+      )}
+
       {toast && <div className="toast"><CheckCircle2 size={17} /> {toast}</div>}
     </div>
   );
 }
 
-function SparklesIcon() { return <Sparkles size={16} />; }
-
-function FarmerAssistant({ language, setLanguage, messages, loading, escalating, onAsk, onEscalate, onTranscribeAudio, onClose }: { language: AssistantLanguage; setLanguage: (language: AssistantLanguage) => void; messages: Array<{ role: "user" | "assistant"; text: string }>; loading: boolean; escalating: boolean; onAsk: (question: string) => void; onEscalate: (question: string) => void; onTranscribeAudio: (audioDataUrl: string) => Promise<string>; onClose: () => void }) {
-  const { t } = useTranslation(["dashboard", "validation"]);
+function FarmerAssistant({
+  language,
+  setLanguage,
+  messages,
+  loading,
+  escalating,
+  onAsk,
+  onEscalate,
+  onTranscribeAudio,
+  onClose,
+}: {
+  language: AssistantLanguage;
+  setLanguage: (language: AssistantLanguage) => void;
+  messages: Array<{ role: "user" | "assistant"; text: string }>;
+  loading: boolean;
+  escalating: boolean;
+  onAsk: (question: string) => void;
+  onEscalate: (question: string) => void;
+  onTranscribeAudio: (audioDataUrl: string) => Promise<string>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation(["dashboard", "common"]);
   const [question, setQuestion] = useState("");
   const [recording, setRecording] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
@@ -859,36 +2348,7 @@ function FarmerAssistant({ language, setLanguage, messages, loading, escalating,
       const latest = messages[messages.length - 1];
       if (latest?.role === "assistant") speak(latest.text);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages.length, autoSpeak]);
-
-  const startRecorderFallback = async () => {
-    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-      setQuestion("Voice input is unavailable on this browser.");
-      return;
-    }
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
-    chunksRef.current = [];
-    recorder.ondataavailable = (event) => { if (event.data.size) chunksRef.current.push(event.data); };
-    recorder.onstop = async () => {
-      stream.getTracks().forEach((track) => track.stop());
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        try {
-          setQuestion("Transcribing voice note…");
-          const text = await onTranscribeAudio(String(reader.result));
-          setQuestion(text);
-        } catch {
-          setQuestion("We could not transcribe that voice note. Please try again.");
-        }
-      };
-      reader.readAsDataURL(new Blob(chunksRef.current, { type: "audio/webm" }));
-    };
-    recorderRef.current = recorder;
-    setRecording(true);
-    recorder.start();
-  };
 
   const toggleVoice = async () => {
     if (recording) {
@@ -898,27 +2358,33 @@ function FarmerAssistant({ language, setLanguage, messages, loading, escalating,
       return;
     }
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) {
-      await startRecorderFallback();
+    if (Recognition) {
+      const recognition = new Recognition();
+      recognition.lang = languageCode[language];
+      recognition.onresult = (event) => setQuestion(event.results[0]?.[0]?.transcript || "");
+      recognition.onend = () => setRecording(false);
+      recognitionRef.current = recognition;
+      setRecording(true);
+      recognition.start();
       return;
     }
-    const recognition = new Recognition();
-    recognition.lang = languageCode[language];
-    recognition.interimResults = false;
-    recognition.continuous = false;
-    recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript || "";
-      setQuestion(transcript);
-    };
-    recognition.onend = () => setRecording(false);
-    recognitionRef.current = recognition;
-    setRecording(true);
-    recognition.start();
-  };
-
-  const escalate = () => {
-    onEscalate(question || messages.filter((message) => message.role === "user").at(-1)?.text || "Farmer needs help with a farm recommendation.");
-    setQuestion("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+      chunksRef.current = [];
+      recorder.ondataavailable = (e) => { if (e.data.size) chunksRef.current.push(e.data); };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        const reader = new FileReader();
+        reader.onloadend = async () => {
+          try { setQuestion(await onTranscribeAudio(String(reader.result))); } catch {}
+        };
+        reader.readAsDataURL(new Blob(chunksRef.current, { type: "audio/webm" }));
+      };
+      recorderRef.current = recorder;
+      setRecording(true);
+      recorder.start();
+    } catch {}
   };
 
   useEffect(() => () => { recognitionRef.current?.stop(); recorderRef.current?.stop(); window.speechSynthesis?.cancel(); }, []);
@@ -931,22 +2397,17 @@ function FarmerAssistant({ language, setLanguage, messages, loading, escalating,
       </div>
       <div className="assistant-toolbar">
         <label>{t("dashboard:assistant.replyLanguage")}
-          <select value={language} onChange={(event) => { const next = event.target.value as AssistantLanguage; setLanguage(next); void changeAppLanguage(next); }}>
+          <select value={language} onChange={(e) => { const next = e.target.value as AssistantLanguage; setLanguage(next); void changeAppLanguage(next); }}>
             <option value="English">English</option><option value="Kannada">ಕನ್ನಡ</option><option value="Hindi">हिन्दी</option><option value="Telugu">తెలుగు</option><option value="Tamil">தமிழ்</option>
           </select>
         </label>
-        <label className="assistant-autospeak">
-          <input type="checkbox" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} /> {t("dashboard:assistant.autoSpeak")}
-        </label>
-        <button className="escalate-button" onClick={escalate} disabled={escalating}><UsersRound size={13} /> {escalating ? t("common:sending") : t("dashboard:assistant.askAgronomist")}</button>
+        <label className="assistant-autospeak"><input type="checkbox" checked={autoSpeak} onChange={(e) => setAutoSpeak(e.target.checked)} /> {t("dashboard:assistant.autoSpeak")}</label>
+        <button className="escalate-button" onClick={() => onEscalate(question || messages.at(-1)?.text || "Need agronomist advice")} disabled={escalating}>
+          <UsersRound size={13} /> {t("dashboard:assistant.askAgronomist")}
+        </button>
       </div>
-      <p className="assistant-context"><Sparkles size={13} /> {t("dashboard:assistant.contextHint", { language })}</p>
       <div className="assistant-quick-prompts">
-        {quickPrompts.map((prompt) => (
-          <button key={prompt} type="button" onClick={() => submit(prompt)} disabled={loading}>
-            {prompt}
-          </button>
-        ))}
+        {quickPrompts.slice(0, 3).map((prompt) => <button key={prompt} type="button" onClick={() => submit(prompt)} disabled={loading}>{prompt}</button>)}
       </div>
       <div className="assistant-messages">
         {messages.length === 0 ? (
@@ -956,9 +2417,7 @@ function FarmerAssistant({ language, setLanguage, messages, loading, escalating,
             <div className={`assistant-message ${message.role}`} key={`${message.role}-${index}`}>
               {message.text}
               {message.role === "assistant" && (
-                <button className="speak-button" onClick={() => speak(message.text)} aria-label={t("dashboard:assistant.readAloud")}>
-                  <Volume2 size={13} />
-                </button>
+                <button className="speak-button" onClick={() => speak(message.text)} aria-label={t("dashboard:assistant.readAloud")}><Volume2 size={13} /></button>
               )}
             </div>
           ))
@@ -966,167 +2425,364 @@ function FarmerAssistant({ language, setLanguage, messages, loading, escalating,
         {loading && <div className="assistant-message assistant">{t("dashboard:assistant.thinking")}</div>}
       </div>
       <div className="assistant-input">
-        <input
-          value={question}
-          onChange={(event) => setQuestion(event.target.value)}
-          onKeyDown={(event) => { if (event.key === "Enter") submit(); }}
-          placeholder={recording ? t("dashboard:assistant.listening") : t("dashboard:assistant.placeholder", { language })}
-        />
-        <button className={`voice-button ${recording ? "recording" : ""}`} onClick={toggleVoice} aria-label={recording ? t("dashboard:assistant.listening") : t("dashboard:assistant.placeholder", { language })}>
-          <MicIcon />
-        </button>
-        <button onClick={() => submit()} disabled={loading || !question.trim()} aria-label={t("common:submit")}>
-          <ArrowUpRight size={16} />
-        </button>
+        <input value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") submit(); }} placeholder={recording ? t("dashboard:assistant.listening") : t("dashboard:assistant.placeholder", { language })} />
+        <button className={`voice-button ${recording ? "recording" : ""}`} onClick={toggleVoice}>●</button>
+        <button onClick={() => submit()} disabled={loading || !question.trim()}><ArrowUpRight size={16} /></button>
       </div>
     </div>
   );
 }
 
-function MicIcon() { return <span className="mic-icon">●</span>; }
+function AgronomistInbox({
+  requests,
+  loading,
+  onRead,
+  onSubmit,
+  onClose,
+}: {
+  requests: Array<{ id: number; crop: string; farmerNote: string | null; agronomistReply: string | null; status: string; updatedAt: Date | string; readAt: Date | string | null }>;
+  loading: boolean;
+  onRead: (id: number) => void;
+  onSubmit: (question: string, crop: string, imageDataUrl?: string) => void;
+  onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation(["community", "common"]);
+  const [question, setQuestion] = useState("");
+  const [crop, setCrop] = useState("Tomato");
+  const [photo, setPhoto] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const choosePhoto = (file?: File) => {
+    if (!file || !file.type.match(/^image\/(jpeg|png|webp)$/) || file.size > 8 * 1024 * 1024) return;
+    const reader = new FileReader();
+    reader.onload = () => setPhoto(String(reader.result));
+    reader.readAsDataURL(file);
+  };
+  return (
+    <div className="inbox-backdrop">
+      <section className="inbox-panel">
+        <div className="notification-head"><div><span className="eyebrow">{t("community:inbox.humanSupport")}</span><h3>{t("community:inbox.pageTitle")}</h3></div><button onClick={onClose} aria-label={t("common:close")}><X size={17} /></button></div>
+        <div className="inbox-composer">
+          <select value={crop} onChange={(e) => setCrop(e.target.value)}><option value="Tomato">Tomato</option><option value="Ragi">Ragi</option><option value="Maize">Maize</option><option value="Chilli">Chilli</option></select>
+          <textarea value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={t("community:inbox.placeholder")} rows={3} />
+          <div className="inbox-compose-actions">
+            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => choosePhoto(e.target.files?.[0])} />
+            <button className={`attach-photo-button ${photo ? "attached" : ""}`} onClick={() => fileRef.current?.click()}><Camera size={14} /> {photo ? t("community:inbox.photoAttached") : t("community:inbox.attachPhoto")}</button>
+            <button className="primary-button" disabled={!question.trim()} onClick={() => { onSubmit(question.trim(), crop, photo || undefined); setQuestion(""); setPhoto(""); }}>{t("community:inbox.sendToAgronomist")}</button>
+          </div>
+        </div>
+        {loading ? (
+          <div className="inbox-empty"><RefreshCw size={18} className="spin" /> {t("community:inbox.loading")}</div>
+        ) : requests.length === 0 ? (
+          <div className="inbox-empty"><Inbox size={24} /><strong>{t("community:inbox.emptyTitle")}</strong></div>
+        ) : (
+          <div className="inbox-list">
+            {requests.map((r) => (
+              <article className={`inbox-item ${r.agronomistReply && !r.readAt ? "unread" : ""}`} key={r.id}>
+                <div className="inbox-item-top"><span className="inbox-crop"><Wheat size={13} /> {r.crop}</span><small>{formatDate(r.updatedAt, i18n.language, { day: "2-digit", month: "short" })}</small></div>
+                <strong>{r.agronomistReply ? t("community:inbox.responseTitle") : t("community:inbox.sentTitle")}</strong>
+                <p>{r.agronomistReply || r.farmerNote || t("community:inbox.waitingReply")}</p>
+                <div className="inbox-item-footer">
+                  <span className={`inbox-status ${r.status}`}>{r.agronomistReply ? t("community:inbox.answered") : r.status}</span>
+                  {r.agronomistReply && !r.readAt && <button onClick={() => onRead(r.id)}>{t("community:inbox.markRead")}</button>}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
 
-function AgronomistInbox({ requests, loading, onRead, onSubmit, onClose }: { requests: Array<{ id: number; crop: string; farmerNote: string | null; agronomistReply: string | null; status: string; updatedAt: Date | string; readAt: Date | string | null }>; loading: boolean; onRead: (id: number) => void; onSubmit: (question: string, crop: string, imageDataUrl?: string) => void; onClose: () => void }) { const { t, i18n } = useTranslation(["community", "common"]); const [question, setQuestion] = useState(""); const [crop, setCrop] = useState("Tomato"); const [photo, setPhoto] = useState(""); const fileRef = useRef<HTMLInputElement>(null); const choosePhoto = (file?: File) => { if (!file || !file.type.match(/^image\/(jpeg|png|webp)$/) || file.size > 8 * 1024 * 1024) return; const reader = new FileReader(); reader.onload = () => setPhoto(String(reader.result)); reader.readAsDataURL(file); }; const submit = () => { if (!question.trim()) return; onSubmit(question.trim(), crop, photo || undefined); setQuestion(""); setPhoto(""); }; return <div className="inbox-backdrop"><section className="inbox-panel"><div className="notification-head"><div><span className="eyebrow">{t("community:inbox.humanSupport")}</span><h3>{t("community:inbox.pageTitle")}</h3></div><button onClick={onClose} aria-label={t("common:close")}><X size={17} /></button></div><p className="settings-help">{t("community:inbox.subtitle")}</p><div className="inbox-composer"><span className="eyebrow">{t("community:inbox.newQuestion")}</span><select value={crop} onChange={(event) => setCrop(event.target.value)}><option value="Tomato">{t("common:crops.Tomato")}</option><option value="Ragi">{t("common:crops.Ragi")}</option><option value="Maize">{t("common:crops.Maize")}</option><option value="Chilli">{t("common:crops.Chilli")}</option></select><textarea value={question} onChange={(event) => setQuestion(event.target.value)} placeholder={t("community:inbox.placeholder")} rows={3} /><div className="inbox-compose-actions"><input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => choosePhoto(event.target.files?.[0])} /><button className={`attach-photo-button ${photo ? "attached" : ""}`} onClick={() => fileRef.current?.click()}><Camera size={14} /> {photo ? t("community:inbox.photoAttached") : t("community:inbox.attachPhoto")}</button><button className="primary-button" disabled={!question.trim()} onClick={submit}>{t("community:inbox.sendToAgronomist")} <ArrowUpRight size={14} /></button></div></div>{loading ? <div className="inbox-empty"><RefreshCw size={18} className="spin" /> {t("community:inbox.loading")}</div> : requests.length === 0 ? <div className="inbox-empty"><Inbox size={24} /><strong>{t("community:inbox.emptyTitle")}</strong><span>{t("community:inbox.emptySub")}</span></div> : <div className="inbox-list">{requests.map((request) => <article className={`inbox-item ${request.agronomistReply && !request.readAt ? "unread" : ""}`} key={request.id}><div className="inbox-item-top"><span className="inbox-crop"><Wheat size={13} /> {request.crop}</span><small>{formatDate(request.updatedAt, i18n.language, { day: "2-digit", month: "short" })}</small></div><strong>{request.agronomistReply ? t("community:inbox.responseTitle") : t("community:inbox.sentTitle")}</strong><p>{request.agronomistReply || request.farmerNote || t("community:inbox.waitingReply")}</p><div className="inbox-item-footer"><span className={`inbox-status ${request.status}`}>{request.agronomistReply ? t("community:inbox.answered") : request.status}</span>{request.agronomistReply && !request.readAt && <button onClick={() => onRead(request.id)}>{t("community:inbox.markRead")}</button>}</div></article>)}</div>}</section></div>; }
+function NotificationCenter({
+  items,
+  rainProbability,
+  temperature,
+  onMarkAll,
+  onOpenAll,
+  onClose,
+}: {
+  items: Array<Record<string, unknown>>;
+  rainProbability: number;
+  temperature: number;
+  onMarkAll: () => void;
+  onOpenAll: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation(["notifications", "common"]);
+  return (
+    <div className="notification-center">
+      <div className="notification-head">
+        <div><span className="eyebrow">{t("notifications:centerEyebrow")}</span><h3>{t("notifications:centerTitle")}</h3></div>
+        <button onClick={onClose} aria-label={t("common:close")}><X size={17} /></button>
+      </div>
+      {items.slice(0, 4).map((n) => (
+        <div key={String(n.id)} className={`notification-item ${n.severity === "critical" ? "severe-alert" : "irrigation-alert"}`}>
+          <span className="notification-icon"><Bell size={15} /></span>
+          <div><strong>{String(n.title)}</strong><p>{String(n.message)}</p></div>
+        </div>
+      ))}
+      <div className="notification-item weather-alert">
+        <span className="notification-icon"><CloudRain size={15} /></span>
+        <div><strong>Live Weather</strong><p>{temperature}°C · {rainProbability}% rain forecast</p></div>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+        <button className="ghost-btn small-btn" style={{ flex: 1 }} onClick={onMarkAll}>Mark all seen</button>
+        <button className="primary-btn small-btn" style={{ flex: 1 }} onClick={onOpenAll}>Open Center</button>
+      </div>
+    </div>
+  );
+}
 
-function NotificationCenter({ rainProbability, temperature, onClose }: { rainProbability: number; temperature: number; onClose: () => void }) { const { t } = useTranslation(["notifications", "common"]); const severe = rainProbability >= 70; return <div className="notification-center"><div className="notification-head"><div><span className="eyebrow">{t("notifications:centerEyebrow")}</span><h3>{t("notifications:centerTitle")}</h3></div><button onClick={onClose} aria-label={t("common:close")}><X size={17} /></button></div><div className="notification-item irrigation-alert"><span className="notification-icon"><Droplets size={16} /></span><div><strong>{t("notifications:scheduledCheckTitle")}</strong><p>{t("notifications:scheduledCheckDesc")}</p><small>{t("notifications:scheduledCheckMeta")}</small></div></div><div className={`notification-item ${severe ? "severe-alert" : "weather-alert"}`}><span className="notification-icon"><CloudRain size={16} /></span><div><strong>{severe ? t("notifications:severeWarning") : t("notifications:weatherWatch")}</strong><p>{severe ? t("notifications:severeDesc", { rain: rainProbability }) : t("notifications:watchDesc", { temp: temperature, rain: rainProbability })}</p><small>{t("notifications:liveForecastMeta")}</small></div></div><button className="notification-footer" onClick={onClose}>{t("notifications:markSeen")}</button></div>; }
+function ThresholdSettings({
+  crop,
+  stage,
+  thresholds,
+  presets,
+  setCrop,
+  setStage,
+  onChange,
+  onApplyPreset,
+  onClose,
+}: {
+  crop: CropName;
+  stage: CropStage;
+  thresholds: Thresholds;
+  presets: typeof thresholdPresets;
+  setCrop: (crop: CropName) => void;
+  setStage: (stage: CropStage) => void;
+  onChange: (value: number) => void;
+  onApplyPreset: (preset: (typeof thresholdPresets)[number]) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation(["settings", "common"]);
+  return (
+    <div className="settings-backdrop">
+      <section className="settings-panel">
+        <div className="notification-head"><div><span className="eyebrow">{t("settings:thresholds.eyebrow")}</span><h3>{t("settings:thresholds.title")}</h3></div><button onClick={onClose} aria-label={t("common:close")}><X size={17} /></button></div>
+        <div className="preset-list">
+          {presets.map((preset) => (
+            <button className="preset-card" key={preset.name} onClick={() => { onApplyPreset(preset); setCrop(preset.crop); }}>
+              <strong>{preset.name}</strong><small>{preset.summary}</small>
+            </button>
+          ))}
+        </div>
+        <label>{t("common:crop")}<select value={crop} onChange={(e) => setCrop(e.target.value as CropName)}><option value="Tomato">Tomato</option><option value="Ragi">Ragi</option></select></label>
+        <label>{t("settings:thresholds.growthStage")}<select value={stage} onChange={(e) => setStage(e.target.value as CropStage)}>{cropStages.map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
+        <label>{t("settings:thresholds.minThreshold")} <strong>{thresholds[crop][stage]}%</strong><input type="range" min="20" max="70" value={thresholds[crop][stage]} onChange={(e) => onChange(Number(e.target.value))} /></label>
+        <button className="primary-button full-width" onClick={onClose}>{t("settings:thresholds.saveThreshold")}</button>
+      </section>
+    </div>
+  );
+}
 
-function ThresholdSettings({ crop, stage, thresholds, presets, setCrop, setStage, onChange, onApplyPreset, onClose }: { crop: CropName; stage: CropStage; thresholds: Thresholds; presets: typeof thresholdPresets; setCrop: (crop: CropName) => void; setStage: (stage: CropStage) => void; onChange: (value: number) => void; onApplyPreset: (preset: (typeof thresholdPresets)[number]) => void; onClose: () => void }) { const { t } = useTranslation(["settings", "common"]); return <div className="settings-backdrop"><section className="settings-panel"><div className="notification-head"><div><span className="eyebrow">{t("settings:thresholds.eyebrow")}</span><h3>{t("settings:thresholds.title")}</h3></div><button onClick={onClose} aria-label={t("common:close")}><X size={17} /></button></div><p className="settings-help">{t("settings:thresholds.help")}</p><div className="preset-heading"><span className="eyebrow">{t("settings:thresholds.presetsEyebrow")}</span><small>{t("settings:thresholds.presetsSub")}</small></div><div className="preset-list">{presets.map((preset) => <button className="preset-card" key={preset.name} onClick={() => { onApplyPreset(preset); setCrop(preset.crop); }}><strong>{preset.name}</strong><small>{preset.summary}</small><span>{t("settings:thresholds.applyPreset")} <ArrowUpRight size={12} /></span></button>)}</div><label>{t("common:crop")}<select value={crop} onChange={(event) => setCrop(event.target.value as CropName)}><option value="Tomato">{t("common:crops.Tomato")}</option><option value="Ragi">{t("common:crops.Ragi")}</option></select></label><label>{t("settings:thresholds.growthStage")}<select value={stage} onChange={(event) => setStage(event.target.value as CropStage)}>{cropStages.map((item) => <option key={item} value={item}>{t(`common:stages.${item}`)}</option>)}</select></label><label>{t("settings:thresholds.minThreshold")} <strong className="threshold-value">{thresholds[crop][stage]}%</strong><input type="range" min="20" max="70" value={thresholds[crop][stage]} onChange={(event) => onChange(Number(event.target.value))} /></label><div className="settings-tip"><Leaf size={15} /> {t("settings:thresholds.tip")}</div><button className="primary-button full-width" onClick={onClose}>{t("settings:thresholds.saveThreshold")}</button></section></div>; }
+function PrintableIrrigationReport({ plot, crop, stage, moisture, threshold, recommendation, temperature, rainProbability }: { plot: string; crop: CropName; stage: CropStage; moisture: number; threshold: number; recommendation: { status: string; title: string; detail: string }; temperature: number; rainProbability: number }) {
+  const { t, i18n } = useTranslation(["reports", "navigation"]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => window.print(), 80);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <article className="print-report">
+      <div className="print-brand"><Sprout size={24} /><strong>{t("navigation:brandName")}</strong></div>
+      <h1>{plot}</h1>
+      <p>{t("reports:printable.generated", { date: formatDate(new Date(), i18n.language) })}</p>
+      <div className="print-grid">
+        <div><small>Crop &amp; Stage</small><strong>{crop} · {stage}</strong></div>
+        <div><small>Soil Moisture</small><strong>{moisture}%</strong></div>
+        <div><small>Trigger Threshold</small><strong>{threshold}%</strong></div>
+        <div><small>Weather</small><strong>{temperature}° · {rainProbability}% rain</strong></div>
+      </div>
+      <div className="print-recommendation"><strong>{recommendation.status}</strong><h2>{recommendation.title}</h2><p>{recommendation.detail}</p></div>
+    </article>
+  );
+}
 
-function PrintableIrrigationReport({ plot, crop, stage, moisture, threshold, recommendation, temperature, rainProbability }: { plot: string; crop: CropName; stage: CropStage; moisture: number; threshold: number; recommendation: { status: string; title: string; detail: string }; temperature: number; rainProbability: number; fetchedAt?: string }) { const { t, i18n } = useTranslation(["reports", "navigation", "common"]); useEffect(() => { const timer = window.setTimeout(() => window.print(), 80); return () => window.clearTimeout(timer); }, []); return <article className="print-report"><div className="print-brand"><Sprout size={24} /><strong>{t("navigation:brandName")}</strong></div><span className="eyebrow">{t("reports:printable.eyebrow")}</span><h1>{plot}</h1><p>{t("reports:printable.generated", { date: formatDate(new Date(), i18n.language) })}</p><div className="print-grid"><div><small>{t("reports:printable.cropStage")}</small><strong>{crop} · {stage}</strong></div><div><small>{t("reports:printable.soilMoisture")}</small><strong>{moisture}%</strong></div><div><small>{t("reports:printable.triggerThreshold")}</small><strong>{threshold}%</strong></div><div><small>{t("reports:printable.weather")}</small><strong>{temperature}° · {rainProbability}% {t("reports:printable.rain")}</strong></div></div><div className="print-recommendation"><span className="status-pill green">{recommendation.status}</span><h2>{recommendation.title}</h2><p>{recommendation.detail}</p></div><p className="print-footnote">{t("reports:printable.footnote")}</p></article>; }
-
-function OverlayInsight({ name, detail, tone }: { name: string; detail: string; tone: string }) { return <div className={`overlay-insight ${tone}`}><span className="overlay-swatch" /><div><strong>{name}</strong><small>{detail}</small></div><span className="insight-live">LIVE</span></div>; }
+function OverlayInsight({ name, detail, tone }: { name: string; detail: string; tone: string }) {
+  return <div className={`overlay-insight ${tone}`}><span className="overlay-swatch" /><div><strong>{name}</strong><small>{detail}</small></div><span className="insight-live">LIVE</span></div>;
+}
 
 function MetricCard({ icon: Icon, label, value, note, trend, tone }: { icon: typeof Activity; label: string; value: string; note: string; trend: string; tone: string }) {
   return <div className="metric-card"><div className={`metric-icon ${tone}`}><Icon size={19} /></div><span>{label}</span><strong>{value}</strong><small className={trend === "up" ? "positive" : "muted-text"}>{trend === "up" && <ArrowUpRight size={13} />}{note}</small></div>;
 }
 
-function Forecast({ day, temp, icon: Icon, active = false }: { day: string; temp: string; icon: typeof CloudSun; active?: boolean }) { return <div className={`forecast-item ${active ? "active" : ""}`}><span>{day}</span><Icon size={19} /><strong>{temp}</strong></div>; }
-
-function FeaturePage({ eyebrow, title, description, icon: Icon, tone, fullWidth = false, children }: { eyebrow: string; title: string; description: string; icon: typeof Activity; tone: string; fullWidth?: boolean; children: React.ReactNode }) { return <><section className="feature-intro"><div className={`feature-icon ${tone}`}><Icon size={24} /></div><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{description}</p></div></section><div className={`feature-content${fullWidth ? " feature-content-wide" : ""}`}>{children}</div></>; }
-
-function ChartCard({ title, labels, values, color }: { title: string; labels: string[]; values: number[]; color: string }) { return <div className="panel chart-panel"><div className="panel-title"><div><h3>{title}</h3><p>Last updated a few minutes ago</p></div><BarChart3 size={20} className="muted-icon" /></div><div className={`chart chart-${color}`}>{values.map((value, index) => <div className="chart-column" key={`${labels[index]}-${value}`}><span style={{ height: `${value}%` }} /><small>{labels[index]}</small></div>)}</div></div>; }
-
-function Nutrient({ label, value, amount, tone }: { label: string; value: string; amount: string; tone: string }) { return <div className="nutrient"><span className={`nutrient-dot ${tone}`} /><span><small>{label}</small><strong>{value}</strong></span><em>{amount}</em></div>; }
-
-function CostRow({ label, value }: { label: string; value: string }) { return <div className="cost-row"><span>{label}</span><strong>{value}</strong><button aria-label={`Edit ${label}`}><MoreHorizontal size={16} /></button></div>; }
+function FeaturePage({ eyebrow, title, description, icon: Icon, tone, fullWidth = false, children }: { eyebrow: string; title: string; description: string; icon: typeof Activity; tone: string; fullWidth?: boolean; children: React.ReactNode }) {
+  return (
+    <>
+      <section className="feature-intro">
+        <div className={`feature-icon ${tone}`}><Icon size={24} /></div>
+        <div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{description}</p></div>
+      </section>
+      <div className={`feature-content${fullWidth ? " feature-content-wide" : ""}`}>{children}</div>
+    </>
+  );
+}
 
 function DiagnosisHistory({ items, loading }: { items: Array<{ id: number; crop: string; likelyCondition: string; confidence: number; severity: string; needsAgronomist: number; createdAt: Date | string }>; loading: boolean }) {
   const { t, i18n } = useTranslation(["crop"]);
-  if (loading) return <div className="history-empty"><RefreshCw size={18} className="spin" /><span>{t("crop:diagnose.loadingHistory")}</span></div>;
+  if (loading) return <div className="skeleton-pulse" style={{ height: 110 }} />;
   if (items.length === 0) return <div className="history-empty"><ScanLine size={21} /><strong>{t("crop:diagnose.emptyTitle")}</strong><span>{t("crop:diagnose.emptySub")}</span></div>;
-  return <div className="history-list">{items.map((item) => { const needsReview = item.needsAgronomist === 1; return <div className="history-item" key={item.id}><div className={`history-marker ${needsReview ? "review" : item.severity === "high" ? "high" : "healthy"}`}><ScanLine size={14} /></div><div className="history-main"><div className="history-meta"><span>{formatDate(item.createdAt, i18n.language)}</span><span>·</span><span>{item.crop}</span><span className={`history-status ${needsReview ? "review" : item.severity === "high" ? "risk" : "ok"}`}>{needsReview ? t("crop:diagnose.needsReview") : item.severity === "high" ? t("crop:diagnose.highAttention") : t("crop:diagnose.monitor")}</span></div><strong>{item.likelyCondition}</strong><p>{Math.round(item.confidence)}% · {item.severity}</p></div><ChevronRight size={16} className="history-chevron" /></div>; })}</div>;
+  return (
+    <div className="history-list">
+      {items.map((item) => {
+        const needsReview = item.needsAgronomist === 1;
+        return (
+          <div className="history-item" key={item.id}>
+            <div className={`history-marker ${needsReview ? "review" : item.severity === "high" ? "high" : "healthy"}`}><ScanLine size={14} /></div>
+            <div className="history-main">
+              <div className="history-meta">
+                <span>{formatDate(item.createdAt, i18n.language)}</span><span>·</span><span>{item.crop}</span>
+                <span className={`history-status ${needsReview ? "review" : item.severity === "high" ? "risk" : "ok"}`}>{needsReview ? t("crop:diagnose.needsReview") : item.severity}</span>
+              </div>
+              <strong>{item.likelyCondition}</strong>
+              <p>{Math.round(item.confidence)}% · {item.severity}</p>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
-function DiagnosisModal({ image, setImage, setVisualHints, loading, status, selectedPlot, onClose, onSubmit }: { image: string; setImage: (value: string) => void; setVisualHints?: (hints: { greenPct: number; yellowPct: number; brownSpotPct: number }) => void; loading: boolean; status: string; selectedPlot: string; onClose: () => void; onSubmit: (crop: string, plotName: string, symptoms: string, language: "English" | "Kannada" | "Hindi" | "Telugu" | "Tamil") => void }) {
+function processCropLeafFile(
+  file: File | undefined,
+  setImage: (value: string) => void,
+  setVisualHints?: (hints: { greenPct: number; yellowPct: number; brownSpotPct: number }) => void,
+  onDone?: (compressedName: string) => void,
+): boolean {
+  if (!file || !file.type.match(/^image\/(jpeg|png|webp)$/)) return false;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const MAX = 1200;
+      let width = img.width;
+      let height = img.height;
+      if (width > height && width > MAX) { height = Math.round((height * MAX) / width); width = MAX; }
+      else if (height > MAX) { width = Math.round((width * MAX) / height); height = MAX; }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, width, height);
+        setImage(canvas.toDataURL("image/jpeg", 0.75));
+        const compressedName = `${file.name.replace(/\.[^/.]+$/, "")}.jpg`;
+        try {
+          const sample = document.createElement("canvas");
+          sample.width = 64;
+          sample.height = 64;
+          const sctx = sample.getContext("2d");
+          if (sctx && setVisualHints) {
+            sctx.drawImage(img, 0, 0, 64, 64);
+            const px = sctx.getImageData(0, 0, 64, 64).data;
+            let green = 0, yellow = 0, brown = 0;
+            for (let i = 0; i < px.length; i += 4) {
+              const r = px[i]!, g = px[i + 1]!, b = px[i + 2]!;
+              if (g > r + 12 && g > b + 12) green++;
+              else if (r > 140 && g > 130 && b < 95) yellow++;
+              else if (r > 65 && r < 145 && g < 105 && b < 85 && r > g) brown++;
+            }
+            setVisualHints({
+              greenPct: Math.round((green / 4096) * 100),
+              yellowPct: Math.round((yellow / 4096) * 100),
+              brownSpotPct: Math.round((brown / 4096) * 100),
+            });
+          }
+        } catch {}
+        onDone?.(compressedName);
+      }
+    };
+    img.src = String(reader.result);
+  };
+  reader.readAsDataURL(file);
+  return true;
+}
+
+function DiagnosisModal({
+  plots,
+  image,
+  setImage,
+  setVisualHints,
+  loading,
+  status,
+  selectedPlot,
+  onClose,
+  onSubmit,
+}: {
+  plots: string[];
+  image: string;
+  setImage: (value: string) => void;
+  setVisualHints?: (hints: { greenPct: number; yellowPct: number; brownSpotPct: number }) => void;
+  loading: boolean;
+  status: string;
+  selectedPlot: string;
+  onClose: () => void;
+  onSubmit: (crop: string, plotName: string, symptoms: string, language: AssistantLanguage) => void;
+}) {
   const { t, i18n } = useTranslation(["crop", "common"]);
   const fileInput = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
   const [crop, setCrop] = useState("Tomato");
   const [plotName, setPlotName] = useState(selectedPlot);
   const [symptoms, setSymptoms] = useState("");
-  const [language, setLanguage] = useState<"English" | "Kannada" | "Hindi" | "Telugu" | "Tamil">(LANG_CODE_TO_NAME[normalizeLangCode(i18n.language)]);
+  const [language, setLanguage] = useState<AssistantLanguage>(LANG_CODE_TO_NAME[normalizeLangCode(i18n.language)]);
   const [fileName, setFileName] = useState("");
 
   const handleFile = (file?: File) => {
-    if (!file) return;
-    if (!file.type.match(/^image\/(jpeg|png|webp)$/)) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const MAX_WIDTH = 1200;
-        const MAX_HEIGHT = 1200;
-        let width = img.width;
-        let height = img.height;
-        if (width > height) {
-          if (width > MAX_WIDTH) {
-            height = Math.round((height * MAX_WIDTH) / width);
-            width = MAX_WIDTH;
-          }
-        } else {
-          if (height > MAX_HEIGHT) {
-            width = Math.round((width * MAX_HEIGHT) / height);
-            height = MAX_HEIGHT;
-          }
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.drawImage(img, 0, 0, width, height);
-          const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.75);
-          setImage(compressedDataUrl);
-          setFileName(`${file.name.replace(/\.[^/.]+$/, "")}-optimized.jpg`);
-
-          // Sample compressed 64x64 patch to compute visual chlorophyll/chlorosis/spot hints
-          try {
-            const sample = document.createElement("canvas");
-            sample.width = 64;
-            sample.height = 64;
-            const sctx = sample.getContext("2d");
-            if (sctx && setVisualHints) {
-              sctx.drawImage(img, 0, 0, 64, 64);
-              const px = sctx.getImageData(0, 0, 64, 64).data;
-              let green = 0, yellow = 0, brown = 0;
-              const total = 64 * 64;
-              for (let i = 0; i < px.length; i += 4) {
-                const r = px[i]!, g = px[i + 1]!, b = px[i + 2]!;
-                if (g > r + 12 && g > b + 12) green++;
-                else if (r > 140 && g > 130 && b < 95) yellow++;
-                else if (r > 65 && r < 145 && g < 105 && b < 85 && r > g) brown++;
-              }
-              setVisualHints({
-                greenPct: Math.round((green / total) * 100),
-                yellowPct: Math.round((yellow / total) * 100),
-                brownSpotPct: Math.round((brown / total) * 100),
-              });
-            }
-          } catch {}
-        } else {
-          setImage(String(reader.result));
-          setFileName(file.name);
-        }
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
+    processCropLeafFile(file, setImage, setVisualHints, setFileName);
   };
 
-  return <Modal title={loading ? t("crop:diagnose.modalLoadingTitle") : t("crop:diagnose.modalStartTitle")} onClose={onClose}><input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => handleFile(event.target.files?.[0])} />{loading ? <div className="analysis-progress"><div className="analysis-orbit"><ScanLine size={28} /></div><strong>{status}</strong><span>{t("crop:diagnose.keepOpen")}</span><div className="progress-track"><span /></div><small>{t("crop:diagnose.usuallyTakes")}</small></div> : <><button className={`modal-upload ${image ? "has-image" : ""}`} onClick={() => fileInput.current?.click()}><Camera size={24} /><strong>{image ? t("crop:diagnose.photoReady") : t("crop:diagnose.chooseClearPhoto")}</strong><span>{fileName || t("crop:diagnose.naturalLight")}</span><span className="modal-upload-action"><Upload size={16} /> {image ? t("crop:diagnose.chooseAnotherBtn") : t("crop:diagnose.choosePhotoBtn")}</span></button><label>{t("crop:diagnose.cropPlot")}<select value={plotName} onChange={(event) => setPlotName(event.target.value)}>{plotOptions.map((plot) => <option key={plot}>{plot}</option>)}</select></label><label>{t("common:crop")}<select value={crop} onChange={(event) => setCrop(event.target.value)}><option value="Tomato">{t("common:crops.Tomato")}</option><option value="Ragi">{t("common:crops.Ragi")}</option><option value="Maize">{t("common:crops.Maize")}</option><option value="Chilli">{t("common:crops.Chilli")}</option></select></label><label>{t("crop:diagnose.whatNotice")}<textarea value={symptoms} onChange={(event) => setSymptoms(event.target.value)} placeholder={t("crop:diagnose.symptomsPlaceholder")} rows={3} /></label><label>{t("crop:diagnose.resultLanguage")}<select value={language} onChange={(event) => setLanguage(event.target.value as typeof language)}><option value="English">English</option><option value="Kannada">ಕನ್ನಡ</option><option value="Hindi">हिन्दी</option><option value="Telugu">తెలుగు</option><option value="Tamil">தமிழ்</option></select></label><button className="primary-button full-width" disabled={!image} onClick={() => onSubmit(crop, plotName, symptoms, language)}>{t("crop:diagnose.sendForCheck")} <ScanLine size={16} /></button><small className="modal-note"><ShieldCheck size={13} /> {t("crop:diagnose.disclaimerNote")}</small></>}</Modal>;
+  const plotChoices = plots.length ? plots : ["Plot A · Tomato", "Plot B · Ragi"];
+  return (
+    <Modal title={loading ? t("crop:diagnose.modalLoadingTitle") : "AI Crop Doctor · Upload or Capture Photo"} onClose={onClose}>
+      <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => handleFile(e.target.files?.[0])} />
+      <input ref={cameraInput} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden onChange={(e) => handleFile(e.target.files?.[0])} />
+      {loading ? (
+        <div className="analysis-progress"><div className="analysis-orbit"><ScanLine size={28} /></div><strong>{status}</strong></div>
+      ) : (
+        <>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
+            <button type="button" className="secondary-button" onClick={() => fileInput.current?.click()}><Upload size={15} /> Choose File</button>
+            <button type="button" className="secondary-button" onClick={() => cameraInput.current?.click()}><Camera size={15} /> Camera Capture</button>
+          </div>
+          {image && (
+            <div style={{ marginBottom: 10, borderRadius: 12, overflow: "hidden", border: "1px solid var(--border)" }}>
+              <img src={image} alt="Crop sample preview" style={{ width: "100%", maxHeight: 160, objectFit: "cover", display: "block" }} />
+              <div style={{ padding: "6px 10px", fontSize: 11, color: "var(--muted-foreground)" }}>{fileName || "Ready for inspection"}</div>
+            </div>
+          )}
+          <label>{t("crop:diagnose.cropPlot")}<select value={plotName} onChange={(e) => setPlotName(e.target.value)}>{plotChoices.map((p) => <option key={p}>{p}</option>)}</select></label>
+          <label>{t("common:crop")}<select value={crop} onChange={(e) => setCrop(e.target.value)}>{["Tomato", "Ragi", "Maize", "Chilli", "Onion", "Rice"].map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
+          <label>{t("crop:diagnose.whatNotice")}<textarea value={symptoms} onChange={(e) => setSymptoms(e.target.value)} placeholder={t("crop:diagnose.symptomsPlaceholder")} rows={3} /></label>
+          <label>{t("crop:diagnose.resultLanguage")}
+            <select value={language} onChange={(e) => setLanguage(e.target.value as AssistantLanguage)}>
+              <option value="English">English</option><option value="Kannada">ಕನ್ನಡ</option><option value="Hindi">हिन्दी</option><option value="Telugu">తెలుగు</option><option value="Tamil">தமிழ்</option>
+            </select>
+          </label>
+          <button className="primary-button full-width" disabled={!image} onClick={() => onSubmit(crop, plotName, symptoms, language)}>{t("crop:diagnose.sendForCheck")}</button>
+        </>
+      )}
+    </Modal>
+  );
 }
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener("keydown", onKeyDown);
-    };
+    return () => { document.body.style.overflow = prevOverflow; window.removeEventListener("keydown", onKeyDown); };
   }, [onClose]);
 
   const content = (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <div className="modal-backdrop" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="modal-header">
-          <h3>{title}</h3>
-          <button type="button" onClick={onClose} aria-label="Close">
-            <X size={19} />
-          </button>
-        </div>
+        <div className="modal-header"><h3>{title}</h3><button type="button" onClick={onClose} aria-label="Close"><X size={19} /></button></div>
         {children}
       </div>
     </div>
   );
-
   return typeof document !== "undefined" ? createPortal(content, document.body) : content;
 }

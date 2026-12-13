@@ -1,5 +1,5 @@
 import { ENV } from "../_core/env";
-import { invokeLLM } from "../_core/llm";
+import { invokeLLM, type Message } from "../_core/llm";
 import { KARNATAKA_MANDI_BENCHMARKS, resolveCropProfile } from "./agronomyData";
 
 export type AssistantContext = {
@@ -13,14 +13,19 @@ export type AssistantContext = {
   temperature: number;
   rainProbability: number;
   farmLocation?: string;
+  imageDataUrl?: string;
+  history?: Array<{ role: "user" | "assistant"; content: string }>;
 };
 
 export function hasConfiguredLLM(): boolean {
-  return Boolean(ENV.forgeApiKey || process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY);
+  return Boolean(ENV.forgeApiKey || ENV.geminiApiKey || ENV.openaiApiKey);
 }
 
-async function callDirectGemini(messages: Array<{ role: string; text: string; imageDataUrl?: string }>, jsonSchema?: Record<string, unknown>) {
-  const apiKey = process.env.GEMINI_API_KEY;
+async function callDirectGemini(
+  messages: Array<{ role: string; text: string; imageDataUrl?: string }>,
+  jsonSchema?: Record<string, unknown>,
+) {
+  const apiKey = ENV.geminiApiKey;
   if (!apiKey) return null;
 
   const contents = messages
@@ -54,7 +59,7 @@ async function callDirectGemini(messages: Array<{ role: string; text: string; im
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-    }
+    },
   );
   if (!resp.ok) throw new Error(`Gemini error ${resp.status}`);
   const data = (await resp.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
@@ -62,7 +67,7 @@ async function callDirectGemini(messages: Array<{ role: string; text: string; im
 }
 
 async function callDirectOpenAI(messages: Array<{ role: string; text: string; imageDataUrl?: string }>) {
-  const apiKey = process.env.OPENAI_API_KEY;
+  const apiKey = ENV.openaiApiKey;
   if (!apiKey) return null;
 
   const formatted = messages.map((m) => {
@@ -92,33 +97,42 @@ function generateAgronomicAssistantFallback(ctx: AssistantContext): string {
   const q = ctx.question.toLowerCase();
   const profile = resolveCropProfile(ctx.crop);
   const mandi = KARNATAKA_MANDI_BENCHMARKS[0]!.pricesByCrop[profile.crop];
-
   const isKannada = ctx.language === "Kannada";
   const isHindi = ctx.language === "Hindi";
+  const hasImageNote = ctx.imageDataUrl
+    ? isKannada
+      ? " (ನೀವು ಕಳುಹಿಸಿದ ಚಿತ್ರವನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ; ನಿಖರ ದೃಶ್ಯ ಪರೀಕ್ಷೆಗಾಗಿ Gemini/Vision AI ಕೀ ಅಥವಾ 'Diagnose Crop' ಬಳಸಿ.)"
+      : isHindi
+        ? " (आपकी भेजी गई फोटो प्राप्त हुई; विस्तृत विजन जांच के लिए Vision AI या 'Diagnose Crop' का उपयोग करें।)"
+        : " (Photo noted — without a live Vision API key, this is a conservative symptom check; use Diagnose Crop or escalate to an agronomist for confirmation.)"
+    : "";
 
-  // Intent 1: Which crop is suitable for my land?
   if (q.includes("suitable") || q.includes("which crop") || q.includes("ಯಾವ ಬೆಳೆ") || q.includes("ಸೂಕ್ತ") || q.includes("कौन सी फसल")) {
     if (isKannada) {
-      return `ನಿಮ್ಮ ${ctx.farmLocation || "ಕೋಲಾರ ಪ್ರದೇಶದ"} ಭೂಮಿಗೆ ಮತ್ತು ${ctx.rainProbability}% ಮಳೆ ಸಾಧ್ಯತೆಗೆ, ಕಡಿಮೆ ನೀರಿನಲ್ಲಿ ಬೆಳೆಯುವ ರಾಗಿ (${profile.crop === "Ragi" ? "ಪ್ರಸ್ತುತ ಬೆಳೆ" : "ಉತ್ತಮ ಪರ್ಯಾಯ"}) ಮತ್ತು ಹನಿ ನೀರಾವರಿ ಇದ್ದರೆ ಟೊಮೆಟೊ ಅಥವಾ ಮೆಣಸಿನಕಾಯಿ ಉತ್ತಮವಾಗಿದೆ. ನೀರಾವರಿ ಲಭ್ಯತೆಯ ಪ್ರಕಾರ 'Profit Planner' ನಲ್ಲಿ ಬೆಳೆ ಹೋಲಿಕೆ ಮಾಡಿ.`;
+      return `ನಿಮ್ಮ ${ctx.farmLocation || "ಕೋಲಾರ ಪ್ರದೇಶದ"} ಭೂಮಿಗೆ ಮತ್ತು ${ctx.rainProbability}% ಮಳೆ ಸಾಧ್ಯತೆಗೆ, ಕಡಿಮೆ ನೀರಿನಲ್ಲಿ ಬೆಳೆಯುವ ರಾಗಿ (${profile.crop === "Ragi" ? "ಪ್ರಸ್ತುತ ಬೆಳೆ" : "ಉತ್ತಮ ಪರ್ಯಾಯ"}) ಮತ್ತು ಹನಿ ನೀರಾವರಿ ಇದ್ದರೆ ಟೊಮೆಟೊ ಅಥವಾ ಮೆಣಸಿನಕಾಯಿ ಉತ್ತಮವಾಗಿದೆ. ನೀರಾವರಿ ಲಭ್ಯತೆಯ ಪ್ರಕಾರ 'Profit Planner' ನಲ್ಲಿ ಬೆಳೆ ಹೋಲಿಕೆ ಮಾಡಿ.${hasImageNote}`;
     }
     if (isHindi) {
-      return `आपकी भूमि और ${ctx.rainProbability}% बारिश के पूर्वानुमान को देखते हुए, कम पानी में रागी या मूंगफली सुरक्षित विकल्प हैं, और ड्रिप सिंचाई होने पर टमाटर या मिर्च अच्छा मुनाफा दे सकते हैं।`;
+      return `आपकी भूमि और ${ctx.rainProbability}% बारिश के पूर्वानुमान को देखते हुए, कम पानी में रागी या मूंगफली सुरक्षित विकल्प हैं, और ड्रिप सिंचाई होने पर टमाटर या मिर्च अच्छा मुनाफा दे सकते हैं।${hasImageNote}`;
     }
-    return `For ${ctx.farmLocation || "Karnataka"} soils (${ctx.temperature}°C, ${ctx.rainProbability}% rain), Ragi and Groundnut perform well if irrigation is limited. With reliable drip water, ${profile.crop} and Chilli deliver higher returns. Compare exact ROI in Profit Planner.`;
+    return `For ${ctx.farmLocation || "Karnataka"} soils (${ctx.temperature}°C, ${ctx.rainProbability}% rain), Ragi and Groundnut perform well if irrigation is limited. With reliable drip water, ${profile.crop} and Chilli deliver higher returns. Compare exact ROI in Profit Planner.${hasImageNote}`;
   }
 
-  // Intent 2: Why are leaves turning yellow?
-  if (q.includes("yellow") || q.includes("leaf") || q.includes("leaves") || q.includes("ಹಳದಿ") || q.includes("ಎಲೆ") || q.includes("पील")) {
+  if (q.includes("yellow") || q.includes("leaf") || q.includes("leaves") || q.includes("ಹಳದಿ") || q.includes("ಎಲೆ") || q.includes("पील") || ctx.imageDataUrl) {
     if (isKannada) {
-      return `${profile.kannadaName} ಬೆಳೆಯ ಎಲೆಗಳು ಹಳದಿಯಾಗಲು 3 ಮುಖ್ಯ ಕಾರಣಗಳಿವೆ: 1) ಸಾರಜನಕ (Nitrogen) ಕೊರತೆ (ಕೆಳಗಿನ ಹಳೆಯ ಎಲೆಗಳು ಮೊದಲು ಹಳದಿಯಾಗುತ್ತವೆ), 2) ಹೆಚ್ಚು ನೀರು ನಿಂತು ಬೇರು ಕೊಳೆಯುವುದು (ಪ್ರಸ್ತುತ ತೇವಾಂಶ ${ctx.soilMoisture}%), ಅಥವಾ 3) ಆರಂಭಿಕ ಬ್ಲೈಟ್ ರೋಗ. ದಯವಿಟ್ಟು 'Diagnose Crop' ನಲ್ಲಿ ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ.`;
+      return `${profile.kannadaName} ಬೆಳೆಯ ಎಲೆಗಳು ಹಳದಿಯಾಗಲು 3 ಮುಖ್ಯ ಕಾರಣಗಳಿರಬಹುದು: 1) ಸಾರಜನಕ (Nitrogen) ಕೊರತೆ (ಕೆಳಗಿನ ಹಳೆಯ ಎಲೆಗಳು ಮೊದಲು ಹಳದಿಯಾಗುತ್ತವೆ), 2) ಹೆಚ್ಚು ನೀರು ನಿಂತು ಬೇರು ಒತ್ತಡ (ಪ್ರಸ್ತುತ ತೇವಾಂಶ ${ctx.soilMoisture}%), ಅಥವಾ 3) ಆರಂಭಿಕ ಬ್ಲೈಟ್. ದಯವಿಟ್ಟು ತಪಾಸಣೆಗಾಗಿ 'Diagnose Crop' ನಲ್ಲಿ ಎಲೆಯ ಸ್ಪಷ್ಟ ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಅಥವಾ ತಜ್ಞರ ಸಲಹೆ ಪಡೆಯಿರಿ.${hasImageNote}`;
     }
     if (isHindi) {
-      return `${ctx.crop} की पत्तियां पीली पड़ने के 3 मुख्य कारण हो सकते हैं: 1) नाइट्रोजन की कमी (निचली पत्तियां पीली), 2) अधिक पानी से जड़ में नमी तनाव (वर्तमान नमी ${ctx.soilMoisture}%), या 3) शुरुआती झुलसा रोग। सटीक जांच के लिए फोटो अपलोड करें।`;
+      return `${ctx.crop} की पत्तियां पीली पड़ने के 3 संभावित कारण हो सकते हैं: 1) नाइट्रोजन की कमी (निचली पत्तियां पीली), 2) अधिक पानी से जड़ तनाव (वर्तमान नमी ${ctx.soilMoisture}%), या 3) शुरुआती झुलसा रोग। कृपया स्पष्ट पत्ती की फोटो भेजें और पुष्टि के लिए कृषि विशेषज्ञ से सलाह लें।${hasImageNote}`;
     }
-    return `Yellowing leaves in ${ctx.crop} commonly indicate: (1) Nitrogen deficiency if older lower leaves turn pale uniformly, (2) Root oxygen stress from overwatering (soil moisture is ${ctx.soilMoisture}%), or (3) early fungal blight or mosaic virus. Upload a clear leaf photo in Diagnose Crop for a closer check.`;
+    if (ctx.language === "Telugu") {
+      return `${ctx.crop} ఆకులు పసుపు రంగులోకి మారడానికి 3 ప్రధాన కారణాలు ఉండవచ్చు: 1) నత్రజని లోపం, 2) అధిక నీటి వల్ల వేరు ఒత్తిడి (తేమ ${ctx.soilMoisture}%), లేదా 3) ఆకు మచ్చ తెగులు. నిర్ధారణ కోసం వ్యవసాయ నిపుణుల సలహా తీసుకోండి.${hasImageNote}`;
+    }
+    if (ctx.language === "Tamil") {
+      return `${ctx.crop} இலைகள் மஞ்சளாக மாற 3 முக்கிய காரணங்கள் இருக்கலாம்: 1) நைட்ரஜன் குறைபாடு, 2) அதிக நீரால் வேர் அழுத்தம் (ஈரப்பதம் ${ctx.soilMoisture}%), அல்லது 3) இலைப் புள்ளி நோய். உறுதிப்படுத்த வேளாண் நிபுணரை அணுகவும்.${hasImageNote}`;
+    }
+    return `Yellowing leaves in ${ctx.crop} commonly point to 3 possible causes (not a confirmed diagnosis): (1) Nitrogen deficiency if older lower leaves pale first, (2) Root waterlogging if soil moisture stays high (currently ${ctx.soilMoisture}%), or (3) early fungal blight or sap-sucking pests. Quick check: Do spots have brown rings, and is water pooling around stems? Inspect undersides of leaves and request an agronomist review before spraying chemicals.${hasImageNote}`;
   }
 
-  // Intent 3: When should I irrigate?
   if (q.includes("irrigat") || q.includes("water") || q.includes("ನೀರು") || q.includes("ನೀರಾವರಿ") || q.includes("सिंचाई") || q.includes("पानी") || q.includes("నీరు") || q.includes("నీటిపారుదల") || q.includes("நீர்") || q.includes("தண்ணீர்")) {
     if (isKannada) {
       return `ಪ್ರಸ್ತುತ ಮಣ್ಣಿನ ತೇವಾಂಶ ${ctx.soilMoisture}% ಇದೆ (ನಿಗದಿತ ಮಿತಿ ${ctx.threshold}%). ಮಳೆ ಸಾಧ್ಯತೆ ${ctx.rainProbability}% ಇರುವುದರಿಂದ ಸಲಹೆ: ${ctx.soilMoisture < ctx.threshold && ctx.rainProbability < 50 ? "4 ಗಂಟೆಗಳ ಒಳಗೆ ಹಗುರವಾಗಿ ನೀರು ಕೊಡಿ." : ctx.rainProbability >= 50 ? "ಮಳೆ ಬರುವ ಸಾಧ್ಯತೆ ಇರುವುದರಿಂದ ಸದ್ಯಕ್ಕೆ ನೀರಾವರಿ ಮುಂದೂಡಿ." : "ತೇವಾಂಶ ಉತ್ತಮವಾಗಿದೆ, ಇಂದು ನೀರು ಬೇಡ."}`;
@@ -135,7 +149,16 @@ function generateAgronomicAssistantFallback(ctx: AssistantContext): string {
     return `Your ${ctx.crop} soil moisture is ${ctx.soilMoisture}% (threshold ${ctx.threshold}%), with ${ctx.rainProbability}% rain forecast. Advisory: ${ctx.recommendation}`;
   }
 
-  // Intent 4: Current market price?
+  if (q.includes("fertiliz") || q.includes("npk") || q.includes("urea") || q.includes("compost") || q.includes("ಗೊಬ್ಬರ") || q.includes("खाद")) {
+    if (isKannada) {
+      return `${profile.kannadaName} (${ctx.stage}) ಬೆಳೆಗೆ ಮಣ್ಣು ಪರೀಕ್ಷೆಯ ಆಧಾರದ ಮೇಲೆ ಸಮತೋಲಿತ ಸಾರಜನಕ, ರಂಜಕ ಮತ್ತು ಪೊಟ್ಯಾಶ್ (NPK) ಹಂತ ಹಂತವಾಗಿ ನೀಡಿ. ಒದ್ದೆ ಮಣ್ಣಿನಲ್ಲಿ ಅತಿಯಾದ ಯೂರಿಯಾ ಬಳಸಬೇಡಿ; ಸಾವಯವ ಕಾಂಪೋಸ್ಟ್ ಸೇರಿಸಿ.`;
+    }
+    if (isHindi) {
+      return `${ctx.crop} (${ctx.stage}) के लिए मिट्टी जांच के अनुसार संतुलित NPK और गोबर की खाद या कम्पोस्ट दें। अधिक सिंचाई वाले खेत में अतिरिक्त यूरिया डालने से पहले जल निकासी जांचें।`;
+    }
+    return `For ${profile.crop} in ${ctx.stage}, log your latest NPK & pH values under Soil Health first so dosage matches real deficits. Prefer split NPK doses alongside well-decomposed compost rather than heavy single urea applications.`;
+  }
+
   if (q.includes("price") || q.includes("market") || q.includes("mandi") || q.includes("ದರ") || q.includes("ಮಾರುಕಟ್ಟೆ") || q.includes("भाव") || q.includes("मंडी")) {
     if (isKannada) {
       return `ಪ್ರಸ್ತುತ ಮಾದರಿ ಮಾರುಕಟ್ಟೆ ಮಾಹಿತಿ (Demo Snapshot): ಕೋಲಾರ APMC ನಲ್ಲಿ ${profile.kannadaName} ದರ ಕ್ವಿಂಟಲ್‌ಗೆ ಸುಮಾರು ₹${mandi.modal.toLocaleString("en-IN")} (ಕನಿಷ್ಠ ₹${mandi.min.toLocaleString("en-IN")} - ಗರಿಷ್ಠ ₹${mandi.max.toLocaleString("en-IN")}) ಇದೆ. ಸಾಗಾಣಿಕೆ ವೆಚ್ಚ ಕಳೆದು ನಿಮ್ಮ ಲಾಭವನ್ನು 'Market Rates' ನಲ್ಲಿ ಲೆಕ್ಕ ಹಾಕಿ.`;
@@ -143,79 +166,70 @@ function generateAgronomicAssistantFallback(ctx: AssistantContext): string {
     if (isHindi) {
       return `वर्तमान मंडी संदर्भ भाव (डेमो डेटा): कोलार मंडी में ${ctx.crop} का मॉडल भाव ₹${mandi.modal.toLocaleString("en-IN")}/क्विंटल (₹${mandi.min.toLocaleString("en-IN")}–₹${mandi.max.toLocaleString("en-IN")}) है। परिवहन खर्च के साथ तुलना 'Market Rates' में देखें।`;
     }
-    return `Reference mandi snapshot: ${profile.crop} modal price at Kolar APMC is ₹${mandi.modal.toLocaleString("en-IN")}/quintal (range ₹${mandi.min.toLocaleString("en-IN")}–₹${mandi.max.toLocaleString("en-IN")}). Use the Mandi Negotiation Assistant in Market Rates to compare transport costs and buyer offers.`;
+    return `Reference mandi snapshot: ${profile.crop} modal price at Kolar APMC is ₹${mandi.modal.toLocaleString("en-IN")}/quintal (range ₹${mandi.min.toLocaleString("en-IN")}–₹${mandi.max.toLocaleString("en-IN")}). Use Market Rates to compare transport costs and live feeds when configured.`;
   }
 
-  // Intent 5: How to reduce cultivation expenses?
   if (q.includes("expense") || q.includes("cost") || q.includes("reduce") || q.includes("save") || q.includes("ಖರ್ಚು") || q.includes("ವೆಚ್ಚ") || q.includes("खर्च")) {
     if (isKannada) {
       return `ಬೇಸಾಯದ ಖರ್ಚು ಕಡಿಮೆ ಮಾಡಲು 4 ಉಪಾಯಗಳು: 1) ಮಣ್ಣು ಪರೀಕ್ಷೆ ಮಾಡಿಸಿ ಅಗತ್ಯವಿರುವಷ್ಟು ಮಾತ್ರ ರಸಗೊಬ್ಬರ ಬಳಸಿ, 2) ಸಾವಯವ ಗೊಬ್ಬರ/ಕಾಂಪೋಸ್ಟ್‌ಗಾಗಿ 'Waste Exchange' ಬಳಸಿ, 3) ಮಳೆ ಮುನ್ಸೂಚನೆ ನೋಡಿ ನೀರಾವರಿ ಮಾಡಿ ಪಂಪ್ ವಿದ್ಯುತ್ ಉಳಿಸಿ, 4) ನೇರ ಖರೀದಿದಾರರ ಜೊತೆ 'Mandi Negotiation' ಬಳಸಿ.`;
     }
-    return `4 practical ways to reduce ${profile.crop} cultivation expenses: (1) Test soil NPK before applying extra Urea/DAP, (2) Source low-cost compost or crop mulch via Namma Rytha Waste Exchange, (3) Follow weather-aware irrigation schedules to cut pump hours by ~18%, and (4) Compare net mandi offers before paying transport.`;
+    return `4 practical ways to reduce ${profile.crop} cultivation expenses: (1) Test soil NPK before applying extra Urea/DAP, (2) Source low-cost compost or crop mulch via Waste Exchange, (3) Follow weather-aware irrigation schedules, and (4) Compare net mandi offers after transport.`;
   }
 
   if (isKannada) {
-    return `${profile.kannadaName} (${ctx.stage} ಹಂತ): ತೇವಾಂಶ ${ctx.soilMoisture}%, ತಾಪಮಾನ ${ctx.temperature}°C, ಮಳೆ ಸಾಧ್ಯತೆ ${ctx.rainProbability}%. ಪ್ರಸ್ತುತ ಸಲಹೆ: ${ctx.recommendation} ಹೆಚ್ಚಿನ ತಪಾಸಣೆಗಾಗಿ ತಜ್ಞರನ್ನು ಸಂಪರ್ಕಿಸಿ (Ask an agronomist).`;
+    return `${profile.kannadaName} (${ctx.stage} ಹಂತ): ತೇವಾಂಶ ${ctx.soilMoisture}%, ತಾಪಮಾನ ${ctx.temperature}°C, ಮಳೆ ಸಾಧ್ಯತೆ ${ctx.rainProbability}%. ಪ್ರಸ್ತುತ ಸಲಹೆ: ${ctx.recommendation} ಹೆಚ್ಚಿನ ತಪಾಸಣೆಗಾಗಿ ತಜ್ಞರನ್ನು ಸಂಪರ್ಕಿಸಿ.`;
   }
   if (isHindi) {
     return `${ctx.crop} (${ctx.stage}): मिट्टी की नमी ${ctx.soilMoisture}% (लक्ष्य ${ctx.threshold}%), तापमान ${ctx.temperature}°C, बारिश की संभावना ${ctx.rainProbability}%। सलाह: ${ctx.recommendation}`;
   }
-  if (ctx.language === "Telugu") {
-    if (q.includes("irrigat") || q.includes("water") || q.includes("నీరు") || q.includes("నీటిపారుదల")) {
-      return `ప్రస్తుత నేల తేమ ${ctx.soilMoisture}% (పరిమితి ${ctx.threshold}%), వర్షం అవకాశం ${ctx.rainProbability}%. సలహా: ${ctx.soilMoisture < ctx.threshold && ctx.rainProbability < 50 ? "4 గంటల్లో తేలికపాటి నీటిపారుదల చేయండి." : ctx.rainProbability >= 50 ? "వర్షం అవకాశం ఉన్నందున ప్రస్తుతానికి నీరు పెట్టడం వాయిదా వేయండి." : "తేమ సరిగ్గా ఉంది, ఈరోజు నీరు అవసరం లేదు."}`;
-    }
-    if (q.includes("yellow") || q.includes("పసుపు") || q.includes("ఆకులు")) {
-      return `${ctx.crop} ఆకులు పసుపు రంగులోకి మారడానికి 3 ప్రధాన కారణాలు: 1) నత్రజని లోపం, 2) అధిక నీటి వల్ల వేరు ఒత్తిడి (తేమ ${ctx.soilMoisture}%), లేదా 3) ఆకు మచ్చ తెగులు. దయచేసి పంట ఫోటో అప్‌లోడ్ చేసి తనిఖీ చేయండి.`;
-    }
-    if (q.includes("price") || q.includes("market") || q.includes("ధర") || q.includes("మార్కెట్")) {
-      return `ప్రస్తుత మండీ సూచన ధర: కోలార్ APMC లో ${profile.crop} సగటు ధర క్వింటాల్‌కు ₹${mandi.modal.toLocaleString("en-IN")} (₹${mandi.min.toLocaleString("en-IN")}–₹${mandi.max.toLocaleString("en-IN")}). రవాణా ఖర్చులతో పోల్చడానికి 'Market Rates' చూడండి.`;
-    }
-    return `${ctx.crop} (${ctx.stage}): నేల తేమ ${ctx.soilMoisture}% (లక్ష్యం ${ctx.threshold}%), ఉష్ణోగ్రత ${ctx.temperature}°C, వర్షం ${ctx.rainProbability}%. సలహా: ${ctx.recommendation}`;
-  }
-  if (ctx.language === "Tamil") {
-    if (q.includes("irrigat") || q.includes("water") || q.includes("நீர்") || q.includes("தண்ணீர்")) {
-      return `தற்போதைய மண் ஈரப்பதம் ${ctx.soilMoisture}% (வரம்பு ${ctx.threshold}%), மழை வாய்ப்பு ${ctx.rainProbability}%. ஆலோசனை: ${ctx.soilMoisture < ctx.threshold && ctx.rainProbability < 50 ? "4 மணி நேரத்திற்குள் லேசான நீர்ப்பாசனம் செய்யவும்." : ctx.rainProbability >= 50 ? "மழை வாய்ப்பு உள்ளதால் தற்போது நீர்ப்பாசனத்தை ஒத்திவைக்கவும்." : "ஈரப்பதம் நன்றாக உள்ளது, இன்று நீர் தேவையில்லை."}`;
-    }
-    if (q.includes("yellow") || q.includes("மஞ்சள்") || q.includes("இலை")) {
-      return `${ctx.crop} இலைகள் மஞ்சளாக மாற 3 முக்கிய காரணங்கள்: 1) நைட்ரஜன் குறைபாடு, 2) அதிக நீரால் வேர் அழுத்தம் (ஈரப்பதம் ${ctx.soilMoisture}%), அல்லது 3) இலைப் புள்ளி நோய். தெளிவான புகைப்படத்தை பதிவேற்றி சரிபார்க்கவும்.`;
-    }
-    if (q.includes("price") || q.includes("market") || q.includes("விலை") || q.includes("சந்தை")) {
-      return `தற்போதைய மண்டி குறிப்பு விலை: கோலார் APMC-யில் ${profile.crop} விலை குவிண்டாலுக்கு ₹${mandi.modal.toLocaleString("en-IN")} (₹${mandi.min.toLocaleString("en-IN")}–₹${mandi.max.toLocaleString("en-IN")}). போக்குவரத்து செலவுடன் ஒப்பிட 'Market Rates' பார்க்கவும்.`;
-    }
-    return `${ctx.crop} (${ctx.stage}): மண் ஈரப்பதம் ${ctx.soilMoisture}% (இலக்கு ${ctx.threshold}%), வெப்பநிலை ${ctx.temperature}°C, மழை ${ctx.rainProbability}%. ஆலோசனை: ${ctx.recommendation}`;
-  }
-  return `Context for ${ctx.crop} (${ctx.stage}): Moisture is ${ctx.soilMoisture}% (target ${ctx.threshold}%), temperature ${ctx.temperature}°C, ${ctx.rainProbability}% rain chance. ${ctx.recommendation} Feel free to ask about irrigation, leaf yellowing, mandi prices, or crop selection.`;
+  return `Context for ${ctx.crop} (${ctx.stage}): Moisture is ${ctx.soilMoisture}% (target ${ctx.threshold}%), temperature ${ctx.temperature}°C, ${ctx.rainProbability}% rain chance. ${ctx.recommendation} Ask about irrigation, leaf yellowing, fertilizers, soil health, or mandi prices.`;
 }
 
-export async function generateAssistantReply(ctx: AssistantContext): Promise<{ answer: string; providerMode: "live-llm" | "agronomic-fallback" }> {
-  const systemPrompt = `You are Namma Rytha, an experienced Indian agricultural scientist and friendly farm advisor. Reply strictly in ${ctx.language} using clear, short, practical sentences suitable for spoken audio (under 110 words). Use the farmer's real context without inventing readings. Context: Crop ${ctx.crop} (${ctx.stage}), Soil Moisture ${ctx.soilMoisture}%, Threshold ${ctx.threshold}%, Temp ${ctx.temperature}°C, Rain Chance ${ctx.rainProbability}%, Current Recommendation: ${ctx.recommendation}.`;
+export async function generateAssistantReply(
+  ctx: AssistantContext,
+): Promise<{ answer: string; providerMode: "live-llm" | "agronomic-fallback" }> {
+  const systemPrompt = `You are Namma Rytha, an experienced Indian agricultural scientist and friendly farm advisor. Reply strictly in ${ctx.language} using clear, simple, practical sentences (under 140 words). Use the farmer's real context without inventing readings. Never present uncertain AI diagnoses as confirmed lab results; suggest clarifying questions and agronomist confirmation for serious crop symptoms. Context: Crop ${ctx.crop} (${ctx.stage}), Soil Moisture ${ctx.soilMoisture}%, Threshold ${ctx.threshold}%, Temp ${ctx.temperature}°C, Rain Chance ${ctx.rainProbability}%, Current Recommendation: ${ctx.recommendation}.`;
+
+  const recentHistory = (ctx.history ?? []).slice(-6);
 
   try {
     if (ENV.forgeApiKey) {
+      const llmMessages: Message[] = [
+        { role: "system", content: systemPrompt },
+        ...recentHistory.map((h) => ({ role: h.role as "user" | "assistant", content: h.content })),
+        ctx.imageDataUrl
+          ? {
+              role: "user",
+              content: [
+                { type: "text", text: ctx.question },
+                { type: "image_url", image_url: { url: ctx.imageDataUrl, detail: "auto" } },
+              ],
+            }
+          : { role: "user", content: ctx.question },
+      ];
       const response = await invokeLLM({
         model: "claude-haiku-4-5",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: ctx.question },
-        ],
-        max_tokens: 450,
+        messages: llmMessages,
+        max_tokens: 550,
       });
       const raw = response.choices[0]?.message?.content;
       if (typeof raw === "string" && raw.trim()) {
         return { answer: raw.trim(), providerMode: "live-llm" };
       }
     }
-    if (process.env.GEMINI_API_KEY) {
+    if (ENV.geminiApiKey) {
       const answer = await callDirectGemini([
         { role: "system", text: systemPrompt },
-        { role: "user", text: ctx.question },
+        ...recentHistory.map((h) => ({ role: h.role, text: h.content })),
+        { role: "user", text: ctx.question, imageDataUrl: ctx.imageDataUrl },
       ]);
       if (answer?.trim()) return { answer: answer.trim(), providerMode: "live-llm" };
     }
-    if (process.env.OPENAI_API_KEY) {
+    if (ENV.openaiApiKey) {
       const answer = await callDirectOpenAI([
         { role: "system", text: systemPrompt },
-        { role: "user", text: ctx.question },
+        ...recentHistory.map((h) => ({ role: h.role, text: h.content })),
+        { role: "user", text: ctx.question, imageDataUrl: ctx.imageDataUrl },
       ]);
       if (answer?.trim()) return { answer: answer.trim(), providerMode: "live-llm" };
     }
@@ -293,16 +307,35 @@ export async function runCropDiagnosisAI(input: {
       const parsed = JSON.parse(typeof raw === "string" ? raw : JSON.stringify(raw)) as Omit<DiagnosisOutput, "providerMode">;
       return { ...parsed, providerMode: "live-llm" };
     }
-    if (process.env.GEMINI_API_KEY) {
+    if (ENV.geminiApiKey) {
       const raw = await callDirectGemini(
         [
           { role: "system", text: sys },
-          { role: "user", text: `Crop: ${input.crop}. Farmer-reported symptoms: ${input.symptoms || "none provided"}. Return JSON matching schema.`, imageDataUrl: input.imageDataUrl },
+          {
+            role: "user",
+            text: `Crop: ${input.crop}. Farmer-reported symptoms: ${input.symptoms || "none provided"}. Return JSON matching schema.`,
+            imageDataUrl: input.imageDataUrl,
+          },
         ],
-        diagnosisSchemaObj.schema as unknown as Record<string, unknown>
+        diagnosisSchemaObj.schema as unknown as Record<string, unknown>,
       );
       if (raw) {
         const parsed = JSON.parse(raw) as Omit<DiagnosisOutput, "providerMode">;
+        return { ...parsed, providerMode: "live-llm" };
+      }
+    }
+    if (ENV.openaiApiKey) {
+      const raw = await callDirectOpenAI([
+        { role: "system", text: `${sys} Return strictly valid JSON with keys: likelyCondition, category, confidence, severity, explanation, immediateActions, preventionSteps, needsAgronomist, safetyNote.` },
+        {
+          role: "user",
+          text: `Crop: ${input.crop}. Farmer-reported symptoms: ${input.symptoms || "none provided"}.`,
+          imageDataUrl: input.imageDataUrl,
+        },
+      ]);
+      if (raw) {
+        const cleanJson = raw.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
+        const parsed = JSON.parse(cleanJson) as Omit<DiagnosisOutput, "providerMode">;
         return { ...parsed, providerMode: "live-llm" };
       }
     }
@@ -310,11 +343,10 @@ export async function runCropDiagnosisAI(input: {
     console.warn("[CropDiagnosis] Vision LLM unavailable, using visual/symptom fallback:", error);
   }
 
-  // Transparent rule + visual histogram analysis fallback when external Vision API key isn't configured
   const profile = resolveCropProfile(input.crop);
   const sym = (input.symptoms || "").toLowerCase();
   const hints = input.visualHints;
-  const highYellow = (hints && hints.yellowPct > 18) || sym.includes("yellow") || sym.includes("pale") || sym.includes("ಹಳದಿ");
+  const highYellow = (hints && hints.yellowPct > 18) || sym.includes("yellow") || sym.includes("pale") || sym.includes("ಹಳದಿ") || sym.includes("पील");
   const highBrown = (hints && hints.brownSpotPct > 10) || sym.includes("spot") || sym.includes("blight") || sym.includes("brown") || sym.includes("rot");
   const isPest = sym.includes("curl") || sym.includes("insect") || sym.includes("hole") || sym.includes("miner") || sym.includes("mite");
 

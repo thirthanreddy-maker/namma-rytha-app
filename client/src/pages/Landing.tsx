@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { ArrowRight, Check, Droplets, Leaf, Menu, Phone, ShieldCheck, Sprout, TrendingUp, X } from "lucide-react";
+import { ArrowRight, Check, Cpu, Droplets, Leaf, Menu, Phone, ShieldCheck, Sprout, TrendingUp, X } from "lucide-react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
-import ThemeToggle from "@/components/ThemeToggle";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import ThemeToggle from "@/components/ThemeToggle";
 
 function track(event: string, properties?: Record<string, string>) {
   const payload = { event, properties, path: window.location.pathname, timestamp: new Date().toISOString() };
@@ -13,8 +13,6 @@ function track(event: string, properties?: Record<string, string>) {
     events.push(payload);
     localStorage.setItem(key, JSON.stringify(events.slice(-100)));
   } catch {}
-  const umami = (window as Window & { umami?: { track: (name: string, data?: Record<string, string>) => void } }).umami;
-  umami?.track(event, properties);
 }
 
 export default function Landing() {
@@ -33,23 +31,41 @@ export default function Landing() {
           <span className="landing-mark"><Sprout size={20} /></span>
           <span>
             <strong>{t("navigation:brandName")}</strong>
-            <small>{t("navigation:brandSub")}</small>
+            <small>Smart Agriculture. Better Tomorrow.</small>
           </span>
         </Link>
         <div className={`landing-links ${menuOpen ? "is-open" : ""}`}>
           <a href="#features" onClick={() => track("nav_features_click")}>{t("dashboard:landing.navFeatures")}</a>
+          <a href="#field-gallery">Field Systems</a>
           <a href="#how-it-works" onClick={() => track("nav_how_click")}>{t("dashboard:landing.navHow")}</a>
-          <button className="landing-signin mobile-signin" onClick={() => { track("signin_click", { source: "nav" }); window.location.href = "/auth?mode=signin"; }}>
+          <button
+            className="landing-signin mobile-signin"
+            onClick={() => {
+              track("signin_click", { source: "nav" });
+              window.location.href = "/auth?mode=signin";
+            }}
+          >
             {t("dashboard:landing.navSignIn")}
           </button>
         </div>
         <div className="landing-actions">
           <ThemeToggle compact />
           <LanguageSwitcher compact onChanged={(lang) => track("language_change", { language: lang })} />
-          <button className="landing-signin desktop-signin" onClick={() => { track("signin_click", { source: "nav" }); window.location.href = "/auth?mode=signin"; }}>
+          <button
+            className="landing-signin desktop-signin"
+            onClick={() => {
+              track("signin_click", { source: "nav" });
+              window.location.href = "/auth?mode=signin";
+            }}
+          >
             {t("dashboard:landing.navSignIn")}
           </button>
-          <button className="menu-toggle" aria-label={menuOpen ? t("dashboard:landing.closeMenu") : t("dashboard:landing.openMenu")} aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}>
+          <button
+            className="menu-toggle"
+            aria-label={menuOpen ? t("dashboard:landing.closeMenu") : t("dashboard:landing.openMenu")}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((value) => !value)}
+          >
             {menuOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
         </div>
@@ -57,7 +73,7 @@ export default function Landing() {
 
       <section className="landing-hero">
         <div className="hero-copy">
-          <span className="landing-eyebrow"><span className="eyebrow-dot" /> {t("dashboard:landing.heroKicker")}</span>
+          <span className="landing-eyebrow"><span className="eyebrow-dot" /> Smart Agriculture. Better Tomorrow.</span>
           <h1>{t("dashboard:landing.heroTitle")}</h1>
           <p>{t("dashboard:landing.heroBody")}</p>
           <div className="hero-actions">
@@ -69,27 +85,30 @@ export default function Landing() {
             <span><Phone size={15} /> {t("dashboard:landing.lowBandwidth")}</span>
           </div>
         </div>
+
         <div className="hero-visual" aria-label={t("dashboard:landing.previewTitle")}>
-          <div className="sun-orb" /><div className="field-line field-one" /><div className="field-line field-two" /><div className="field-line field-three" />
-          <div className="dashboard-preview">
-            <div className="preview-top"><span><Sprout size={15} /> {t("navigation:brandName")}</span><span className="preview-avatar">R</span></div>
-            <div className="preview-welcome">
-              <small>{t("dashboard:landing.previewGreeting")}</small>
-              <strong>{t("dashboard:landing.previewTitle")}</strong>
-              <span>{t("dashboard:landing.previewDate")}</span>
-            </div>
-            <div className="preview-grid">
-              <div className="preview-card preview-green"><Droplets size={17} /><small>{t("dashboard:landing.moisture")}</small><strong>46%</strong><span>{t("dashboard:landing.healthy")}</span></div>
-              <div className="preview-card preview-blue"><TrendingUp size={17} /><small>{t("dashboard:landing.rate")}</small><strong>₹2,840</strong><span className="up">{t("dashboard:landing.week")}</span></div>
-            </div>
-            <div className="preview-advisory">
-              <span className="advisory-icon"><Leaf size={16} /></span>
-              <span><small>{t("dashboard:landing.advisory")}</small><strong>{t("dashboard:landing.advisoryText")}</strong></span>
-              <ArrowRight size={16} />
+          <div style={{ position: "relative", borderRadius: 22, overflow: "hidden", border: "1px solid var(--border)", boxShadow: "var(--shadow-soft)", background: "var(--card)" }}>
+            <img
+              src="/images/hero-farm-field.jpg"
+              alt="Irrigated Indian green agricultural field at golden sunrise"
+              style={{ width: "100%", height: 220, objectFit: "cover", display: "block" }}
+            />
+            <div style={{ padding: 18 }}>
+              <div className="preview-top">
+                <span><Sprout size={15} /> {t("navigation:brandName")}</span>
+                <span className="micro-tag">LIVE ECOSYSTEM</span>
+              </div>
+              <div className="preview-grid" style={{ marginTop: 12 }}>
+                <div className="preview-card preview-green"><Droplets size={17} /><small>Precision Moisture</small><strong>46%</strong><span>Drip Active</span></div>
+                <div className="preview-card preview-blue"><Cpu size={17} /><small>ESP32 Nodes</small><strong>Online</strong><span className="up">Real-time WS</span></div>
+              </div>
+              <div className="preview-advisory" style={{ marginTop: 12 }}>
+                <span className="advisory-icon"><Leaf size={16} /></span>
+                <span><small>AI Crop Doctor + Mandi Intelligence</small><strong>Multilingual voice &amp; leaf screening</strong></span>
+                <ArrowRight size={16} />
+              </div>
             </div>
           </div>
-          <span className="floating-note note-weather">{t("dashboard:landing.rain")}</span>
-          <span className="floating-note note-sensor">{t("dashboard:landing.synced")}</span>
         </div>
       </section>
 
@@ -97,6 +116,44 @@ export default function Landing() {
         <div><strong>{t("dashboard:landing.proofOne")}</strong><span>{t("dashboard:landing.proofOneText")}</span></div>
         <div><strong>{t("dashboard:landing.proofTwo")}</strong><span>{t("dashboard:landing.proofTwoText")}</span></div>
         <div><strong>{t("dashboard:landing.proofThree")}</strong><span>{t("dashboard:landing.proofThreeText")}</span></div>
+      </section>
+
+      <section className="landing-section" id="field-gallery">
+        <div className="section-heading">
+          <span className="landing-eyebrow">CONNECTED INDIAN FARMING</span>
+          <h2>Built for real plots, sensors, vegetables, grains, and farmers</h2>
+          <p>Every tool connects live field sensors, weather forecasts, disease inspection, and mandi prices into clear daily decisions.</p>
+        </div>
+        <div className="agri-media-grid">
+          <article className="agri-photo-card">
+            <img src="/images/indian-farmer-field.jpg" alt="Indian farmer checking crops with tablet" />
+            <div className="agri-photo-card-body">
+              <strong>Farmer-First Multilingual UI</strong>
+              <small>Kannada, Hindi, English, Telugu &amp; Tamil with voice assistance</small>
+            </div>
+          </article>
+          <article className="agri-photo-card">
+            <img src="/images/iot-sensor-node.jpg" alt="Smart solar ESP32 soil moisture sensor in field" />
+            <div className="agri-photo-card-body">
+              <strong>Live ESP32 &amp; Soil Telemetry</strong>
+              <small>Hardware sensor gateway + clearly labeled development simulator</small>
+            </div>
+          </article>
+          <article className="agri-photo-card">
+            <img src="/images/tomato-farm.jpg" alt="Healthy ripening tomato crop rows" />
+            <div className="agri-photo-card-body">
+              <strong>Vegetables &amp; Cash Crops</strong>
+              <small>AI Crop Doctor blight screening &amp; mandi price negotiation</small>
+            </div>
+          </article>
+          <article className="agri-photo-card">
+            <img src="/images/agri-drone-field.jpg" alt="Agricultural scouting drone flying over farm fields" />
+            <div className="agri-photo-card-body">
+              <strong>Satellite &amp; NDVI Zone Maps</strong>
+              <small>Multi-plot boundaries, moisture overlays &amp; yield risk alerts</small>
+            </div>
+          </article>
+        </div>
       </section>
 
       <section className="landing-section" id="features">
@@ -132,9 +189,9 @@ export default function Landing() {
       </section>
 
       <footer className="landing-footer">
-        <span>© 2026 {t("navigation:brandName")}</span>
+        <span>© 2026 {t("navigation:brandName")} · Smart Agriculture. Better Tomorrow.</span>
         <span>{t("dashboard:landing.footer")}</span>
-        <span><a href="/auth?mode=restore" onClick={() => track("restore_click", { source: "footer" })}>{t("dashboard:landing.restore")}</a> · <a href="mailto:support@namma-rytha.example">{t("dashboard:landing.support")}</a></span>
+        <span><a href="/auth?mode=reset">{t("dashboard:landing.restore")}</a> · <a href="mailto:support@namma-rytha.example">{t("dashboard:landing.support")}</a></span>
       </footer>
     </main>
   );
