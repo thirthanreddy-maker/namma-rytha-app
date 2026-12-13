@@ -126,12 +126,12 @@ function CropCalendar({ onToast }: { onToast: (message: string) => void }) {
         </div>
       )}
 
-      <div className="two-col-grid" style={{ marginBottom: 16 }}>
-        <div className="soft-panel form-stack">
+      <div className="two-col-grid">
+        <div className="bento-card form-stack">
           <strong>Add Calendar Task / Spray / Fertilizer Reminder</strong>
-          <div style={{ display: "flex", gap: 8 }}>
-            <input type="text" style={{ flex: 1 }} value={newTaskTitle} onChange={(e) => setNewTaskTitle(e.target.value)} placeholder="e.g. Apply neem oil + compost top dressing" />
-            <input type="date" value={newTaskDate} onChange={(e) => setNewTaskDate(e.target.value)} />
+          <div className="inline-form-grid" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+            <input type="text" style={{ flex: "1 1 200px", minWidth: 0 }} value={newTaskTitle} onChange={(e) => setNewTaskTitle(e.target.value)} placeholder="e.g. Apply neem oil + compost top dressing" />
+            <input type="date" style={{ minWidth: 135 }} value={newTaskDate} onChange={(e) => setNewTaskDate(e.target.value)} />
             <button
               type="button"
               className="primary-btn small-btn"
@@ -143,10 +143,10 @@ function CropCalendar({ onToast }: { onToast: (message: string) => void }) {
           </div>
         </div>
 
-        <div className="soft-panel form-stack">
+        <div className="bento-card form-stack">
           <strong>Start New Crop Cycle</strong>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <select value={cycleCrop} onChange={(e) => setCycleCrop(e.target.value)}>
+          <div className="inline-form-grid" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+            <select style={{ flex: "1 1 110px" }} value={cycleCrop} onChange={(e) => setCycleCrop(e.target.value)}>
               <option value="Tomato">Tomato</option>
               <option value="Ragi">Ragi</option>
               <option value="Maize">Maize</option>
@@ -154,8 +154,8 @@ function CropCalendar({ onToast }: { onToast: (message: string) => void }) {
               <option value="Onion">Onion</option>
               <option value="Groundnut">Groundnut</option>
             </select>
-            <input type="date" value={sowingDate} onChange={(e) => setSowingDate(e.target.value)} />
-            <input type="date" value={harvestDate} onChange={(e) => setHarvestDate(e.target.value)} />
+            <input type="date" style={{ minWidth: 135 }} value={sowingDate} onChange={(e) => setSowingDate(e.target.value)} />
+            <input type="date" style={{ minWidth: 135 }} value={harvestDate} onChange={(e) => setHarvestDate(e.target.value)} />
             <button
               type="button"
               className="primary-btn small-btn"
@@ -181,21 +181,23 @@ function CropCalendar({ onToast }: { onToast: (message: string) => void }) {
             Object.entries(grouped).map(([date, dayTasks]) => (
               <div className="calendar-day" key={date}>
                 <span className="calendar-date">{date}</span>
-                {dayTasks.map((task) => (
-                  <button
-                    type="button"
-                    style={{ width: "100%", textAlign: "left" }}
-                    className={`calendar-task ${task.status === "completed" ? "completed" : ""}`}
-                    key={task.id}
-                    onClick={() => toggleTaskMut.mutate({ id: task.id, completed: task.status !== "completed" })}
-                  >
-                    <span className="calendar-check">{task.status === "completed" && <CheckCircle2 size={15} />}</span>
-                    <span>
-                      <strong>{task.title}</strong>
-                      <small>{task.detail || ""}</small>
-                    </span>
-                  </button>
-                ))}
+                <div className="calendar-day-tasks">
+                  {dayTasks.map((task) => (
+                    <button
+                      type="button"
+                      style={{ width: "100%", textAlign: "left" }}
+                      className={`calendar-task ${task.status === "completed" ? "completed" : ""}`}
+                      key={task.id}
+                      onClick={() => toggleTaskMut.mutate({ id: task.id, completed: task.status !== "completed" })}
+                    >
+                      <span className="calendar-check">{task.status === "completed" && <CheckCircle2 size={15} />}</span>
+                      <span>
+                        <strong>{task.title}</strong>
+                        <small>{task.detail || ""}</small>
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
             ))
           )}

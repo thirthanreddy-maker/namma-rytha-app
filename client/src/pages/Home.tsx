@@ -1345,13 +1345,13 @@ export default function Home() {
     if (activeView === "Satellite health") return <FeaturePage fullWidth eyebrow={tr("farm:satellite.pageEyebrow")} title={tr("farm:satellite.pageTitle")} description={tr("farm:satellite.pageDescription")} icon={Satellite} tone="blue"><SatelliteHealthWorkspace lat={liveLocation.lat} lng={liveLocation.lng} /></FeaturePage>;
     if (activeView === "Waste exchange") return <FeaturePage fullWidth eyebrow={tr("farm:wasteExchange.pageEyebrow")} title={tr("farm:wasteExchange.pageTitle")} description={tr("farm:wasteExchange.pageDescription")} icon={Recycle} tone="green"><WasteExchangeWorkspace onToast={notify} /></FeaturePage>;
     if (activeView === "Local alerts") return <FeaturePage fullWidth eyebrow={tr("farm:localAlerts.pageEyebrow")} title={tr("farm:localAlerts.pageTitle")} description={tr("farm:localAlerts.pageDescription")} icon={Radio} tone="amber"><LocalIntelligenceWorkspace lat={liveLocation.lat} lng={liveLocation.lng} onToast={notify} /></FeaturePage>;
-    if (activeView === "Announcements") return <FeaturePage eyebrow={tr("community:announcements.pageEyebrow")} title={tr("community:announcements.pageTitle")} description={tr("community:announcements.pageDescription")} icon={Megaphone} tone="amber"><AnnouncementsWorkspace isAdmin={user?.role === "admin"} onToast={notify} onNavigate={(view) => goTo(view as ViewName)} /></FeaturePage>;
-    if (activeView === "Community") return <FeaturePage eyebrow={tr("community:community.pageEyebrow")} title="Farmer Community" description={tr("community:community.pageDescription")} icon={MessageCircle} tone="green"><CommunityWorkspace onToast={notify} currentUserId={user?.id} /></FeaturePage>;
+    if (activeView === "Announcements") return <FeaturePage fullWidth eyebrow={tr("community:announcements.pageEyebrow")} title={tr("community:announcements.pageTitle")} description={tr("community:announcements.pageDescription")} icon={Megaphone} tone="amber"><AnnouncementsWorkspace isAdmin={user?.role === "admin"} onToast={notify} onNavigate={(view) => goTo(view as ViewName)} /></FeaturePage>;
+    if (activeView === "Community") return <FeaturePage fullWidth eyebrow={tr("community:community.pageEyebrow")} title="Farmer Community" description={tr("community:community.pageDescription")} icon={MessageCircle} tone="green"><CommunityWorkspace onToast={notify} currentUserId={user?.id} /></FeaturePage>;
     if (activeView === "Failure analysis") return <FeaturePage fullWidth eyebrow={tr("crop:failureAnalysis.pageEyebrow")} title={tr("crop:failureAnalysis.pageTitle")} description={tr("crop:failureAnalysis.pageDescription")} icon={Microscope} tone="purple"><CropFailureWorkspace /></FeaturePage>;
     if (activeView === "Crop calendar" || activeView === "Agronomist inbox" || activeView === "Admin insights") {
       return (
         <FeaturePage
-          fullWidth={activeView === "Admin insights"}
+          fullWidth
           eyebrow={activeView === "Crop calendar" ? tr("farm:cropCalendar.eyebrow") : activeView === "Agronomist inbox" ? tr("community:inbox.pageEyebrow") : tr("reports:admin.pageEyebrow")}
           title={tr(`navigation:items.${activeView}`)}
           description={activeView === "Admin insights" ? "Platform governance, farmer accounts, IoT fleet, crops catalog, moderation & system health" : tr("farm:cropCalendar.description")}
@@ -1712,9 +1712,9 @@ export default function Home() {
 
     if (activeView === "Notifications") {
       return (
-        <FeaturePage eyebrow={tr("notifications:pageEyebrow")} title={tr("notifications:pageTitle")} description={tr("notifications:pageDescription")} icon={Bell} tone="amber">
+        <FeaturePage fullWidth eyebrow={tr("notifications:pageEyebrow")} title={tr("notifications:pageTitle")} description={tr("notifications:pageDescription")} icon={Bell} tone="amber">
           <div className="notification-settings-layout">
-            <div className="bento-card">
+            <div className="bento-card" style={{ minWidth: 0 }}>
               <div className="card-header">
                 <div><h3>All Farm Notifications ({notificationsQuery.data?.length ?? 0})</h3><small>Weather, low moisture, disease alerts, market &amp; sensor connectivity</small></div>
                 <button type="button" className="ghost-btn small-btn" onClick={() => markNotifReadMutation.mutate({})}>Mark all read</button>
@@ -1726,8 +1726,8 @@ export default function Home() {
                   (notificationsQuery.data ?? []).map((n: Record<string, unknown>) => (
                     <div key={String(n.id)} className={`notification-item ${n.severity === "critical" ? "severe-alert" : "irrigation-alert"}`} style={{ opacity: n.isRead ? 0.72 : 1 }}>
                       <span className="notification-icon"><Bell size={16} /></span>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                           <strong>{String(n.title)}</strong>
                           <span className="micro-tag">{String(n.category)}</span>
                         </div>
@@ -1741,7 +1741,7 @@ export default function Home() {
               </div>
             </div>
 
-            <section className="bento-card notification-preferences">
+            <section className="bento-card notification-preferences" style={{ minWidth: 0 }}>
               <div className="panel-title"><div><span className="eyebrow">{tr("notifications:deliveryEyebrow")}</span><h3>{tr("notifications:deliveryTitle")}</h3><p>{tr("notifications:deliverySub")}</p></div><Bell className="muted-icon" size={21} /></div>
               <label>{tr("notifications:phoneLabel")}<input value={notificationPhone} onChange={(e) => setNotificationPhone(e.target.value)} placeholder="+919876543210" /></label>
               <label>{tr("notifications:channelLabel")}
@@ -1770,12 +1770,13 @@ export default function Home() {
 
     if (activeView === "Profile") {
       return (
-        <FeaturePage eyebrow={tr("settings:profilePage.pageEyebrow")} title={tr("settings:profilePage.pageTitle")} description={tr("settings:profilePage.pageDescription")} icon={UserRound} tone="green">
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginBottom: 10 }}>
-            <button type="button" className="ghost-btn" onClick={() => setShowSettingsPanel(true)}><Settings size={15} /> Moisture Thresholds</button>
-            <button type="button" className="ghost-btn" onClick={() => void logout()}><LogOut size={15} /> Sign Out</button>
-          </div>
-          <FarmerProfile
+        <FeaturePage fullWidth eyebrow={tr("settings:profilePage.pageEyebrow")} title={tr("settings:profilePage.pageTitle")} description={tr("settings:profilePage.pageDescription")} icon={UserRound} tone="green">
+          <div className="rytha-module-stack">
+            <div style={{ display: "flex", justifyContent: "flex-end", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" className="ghost-btn" onClick={() => setShowSettingsPanel(true)}><Settings size={15} /> Moisture Thresholds</button>
+              <button type="button" className="ghost-btn" onClick={() => void logout()}><LogOut size={15} /> Sign Out</button>
+            </div>
+            <FarmerProfile
             name={profileName}
             location={profileLocation}
             language={profileLanguage}
@@ -1804,6 +1805,7 @@ export default function Home() {
             onToast={notify}
             onResetScrollPositions={resetScrollPositions}
           />
+          </div>
         </FeaturePage>
       );
     }
