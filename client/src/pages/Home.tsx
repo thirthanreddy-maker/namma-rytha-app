@@ -33,6 +33,8 @@ import {
   MessageCircle,
   Microscope,
   MoreHorizontal,
+  Pause,
+  Play,
   Plus,
   Radio,
   Recycle,
@@ -194,6 +196,8 @@ export default function Home() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [quickAiInput, setQuickAiInput] = useState("");
   const [quickAiReply, setQuickAiReply] = useState<{ q: string; a: string; mode: string } | null>(null);
+  const [voicePlaying, setVoicePlaying] = useState(false);
+  const [voiceRate, setVoiceRate] = useState(1);
   const scrollPositions = useRef<Partial<Record<ViewName, number>>>({});
   const sidebarTouchStartX = useRef<number | null>(null);
   const edgeTouchStart = useRef<{ x: number; y: number } | null>(null);
@@ -720,13 +724,24 @@ export default function Home() {
       notify("Voice playback unavailable.");
       return;
     }
+    if (voicePlaying) {
+      window.speechSynthesis.cancel();
+      setVoicePlaying(false);
+      return;
+    }
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(`${irrigationRecommendation.title}. ${irrigationRecommendation.detail}`);
-    utterance.lang = currentLangName === "Kannada" ? "kn-IN" : currentLangName === "Hindi" ? "hi-IN" : "en-IN";
-    utterance.rate = 0.92;
+    const msg = `${activePlotObj?.crop || selectedCrop} status on ${activePlotObj?.name || "your farm"}. ${irrigationRecommendation.title}. ${irrigationRecommendation.detail}`;
+    const utterance = new SpeechSynthesisUtterance(msg);
+    utterance.lang = currentLangName === "Kannada" ? "kn-IN" : currentLangName === "Hindi" ? "hi-IN" : currentLangName === "Telugu" ? "te-IN" : currentLangName === "Tamil" ? "ta-IN" : "en-IN";
+    utterance.rate = voiceRate;
+    utterance.onend = () => setVoicePlaying(false);
+    utterance.onerror = () => setVoicePlaying(false);
+    setVoicePlaying(true);
     window.speechSynthesis.speak(utterance);
-    notify("Reading advisory aloud.");
+    notify("Playing live voice advisory.");
   };
+
+  useEffect(() => () => { window.speechSynthesis?.cancel(); }, []);
 
   const goTo = (view: ViewName) => {
     scrollPositions.current[activeView] = window.scrollY;
@@ -847,9 +862,53 @@ export default function Home() {
   const totalTicks = 32;
   const activeTickIndex = soilHealthScore !== null ? Math.round((soilHealthScore / 100) * totalTicks) : 0;
 
+  const cropSpecimenImg =
+    (activePlotObj?.crop || "").toLowerCase().includes("tomato")
+      ? "/images/crop-leaf-specimen.jpg"
+      : (activePlotObj?.crop || "").toLowerCase().match(/rice|ragi|wheat|maize/)
+        ? "/images/rice-wheat-field.jpg"
+        : "/images/crop-leaf-specimen.jpg";
+
+  const growthTrendCurve = [
+    { label: "Sow", v: 18 },
+    { label: "Veg", v: 36 },
+    { label: "Bud", v: Math.max(42, Math.round(cycleProgress * 0.72)) },
+    { label: "Flow", v: Math.max(54, Math.round(cycleProgress * 0.92)) },
+    { label: "Now", v: Math.max(24, cycleProgress || 48) },
+  ];
+
+  const recentUpdateRows = [
+    ...(notificationsQuery.data ?? []).slice(0, 3).map((n: Record<string, unknown>) => ({
+      id: `n-${String(n.id)}`,
+      title: String(n.title),
+      tag: String(n.severity === "critical" ? "Alert" : n.category || "Update"),
+      tone: (n.severity === "critical" || n.category === "low_moisture" ? "dark" : "lime") as "lime" | "dark" | "muted",
+      date: formatDate(String(n.createdAt || new Date().toISOString()), i18n.language, { day: "2-digit", month: "short", year: "numeric" }),
+      view: (String(n.actionView || "Notifications") as ViewName),
+    })),
+    {
+      id: "live-irrigation",
+      title: `Irrigation: ${irrigationRecommendation.title}`,
+      tag: "Watering",
+      tone: (soilMoisture < moistureThreshold ? "dark" : "lime") as "lime" | "dark" | "muted",
+      date: todayFormatted.split(",").slice(1).join(",").trim() || "Today",
+      view: "Irrigation" as ViewName,
+    },
+    {
+      id: "live-weather",
+      title: `Weather outlook: ${weatherQuery.data?.temperature ?? "--"}°C · ${rainProbability}% rain risk`,
+      tag: rainProbability >= 50 ? "Rain" : "Weather",
+      tone: "muted" as const,
+      date: weatherQuery.data?.source === "live" ? "Live API" : "Cached",
+      view: "Weather Intelligence" as ViewName,
+    },
+  ].slice(0, 4);
+
+  const waveHeights = [22, 34, 52, 40, 74, 92, 62, 46, 86, 68, 42, 95, 76, 54, 38, 66, 82, 48, 30, 60, 72, 44, 28, 36];
+
   const renderOverview = () => (
     <>
-      {/* 1. Welcome Banner & Quick Actions */}
+      {/* 1. Editorial Greeting & Obsidian Quick Actions */}
       <div className="welcome-header-bar">
         <div className="welcome-title-wrap">
           <h1>{tr("dashboard:hero.greeting", { name: farmerDisplayName })}</h1>
@@ -877,7 +936,7 @@ export default function Home() {
             <WalletCards size={14} /> Log Expense
           </button>
           <button type="button" className="qa-btn" onClick={speakAdvice}>
-            <Volume2 size={14} /> Listen Advice
+            {voicePlaying ? <Pause size={14} /> : <Volume2 size={14} />} {voicePlaying ? "Stop Audio" : "Listen Advice"}
           </button>
         </div>
       </div>
@@ -894,8 +953,189 @@ export default function Home() {
         </div>
       )}
 
-      {/* 2. Top 4 SaaS KPI Summary Cards */}
-      <section className="metric-grid" style={{ marginTop: 0 }}>
+      {/* 2. Signature Botanical Specimen Stage + Health / Lime Growth / Smoked Voice */}
+      <section className="zolve-hero-stage">
+        <div className="zolve-specimen-card">
+          <div className="zolve-specimen-top">
+            <div>
+              <span className="eyebrow" style={{ color: "#4D7C0F" }}>ACTIVE CROP SPECIMEN · {activePlotObj?.growthStage || "GROWING"}</span>
+              <h2 className="zolve-specimen-title">
+                {activePlotObj?.crop || selectedCrop}{" "}
+                <span style={{ fontWeight: 500, fontSize: "0.62em", color: "var(--muted-foreground)" }}>
+                  · {activePlotObj?.name || "Main Plot"}
+                </span>
+              </h2>
+            </div>
+            <span className="micro-tag">{totalAcresDisplay}</span>
+          </div>
+
+          <div className="zolve-specimen-body">
+            <div className="zolve-thumb-rail" aria-label="Select farm plot">
+              {(plots.length > 0 ? plots.slice(0, 3) : [{ id: 0, name: "Main Plot", crop: "Tomato" }]).map((p, idx) => {
+                const thumbSrc =
+                  idx === 0
+                    ? "/images/crop-leaf-specimen.jpg"
+                    : p.crop.toLowerCase().includes("rice") || p.crop.toLowerCase().includes("ragi")
+                      ? "/images/rice-wheat-field.jpg"
+                      : "/images/tomato-farm.jpg";
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    title={`${p.name} (${p.crop})`}
+                    className={`zolve-thumb-btn ${activePlotObj?.id === p.id || (plots.length === 0 && idx === 0) ? "is-active" : ""}`}
+                    onClick={() => plots.length > 0 && setSelectedPlot(p.name)}
+                  >
+                    <img src={thumbSrc} alt={p.crop} />
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className="zolve-thumb-add"
+                onClick={() => {
+                  setEditingPlotId(null);
+                  setShowPlotModal(true);
+                }}
+              >
+                <Plus size={14} />
+                <span>Add</span>
+              </button>
+            </div>
+
+            <div className="zolve-scan-stage">
+              <img src={cropSpecimenImg} alt={`${activePlotObj?.crop || "Crop"} specimen`} className="zolve-scan-img" />
+              <div className="zolve-scan-beam" aria-hidden="true" />
+              <div className="zolve-callout left">
+                <small>Soil Moisture</small>
+                <strong>{hasRealMoisture ? `${soilMoisture}%` : "--"}</strong>
+              </div>
+              <div className="zolve-callout right">
+                <small>Health Score</small>
+                <strong>{soilHealthScore !== null ? `${soilHealthScore}/100` : irrigationRecommendation.status}</strong>
+              </div>
+              <button type="button" className="zolve-scan-cta" onClick={() => setShowDiagnosisModal(true)}>
+                <ScanLine size={14} color="#A3E635" /> Scanning · Diagnose Leaf
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="zolve-right-stack">
+          <div className="zolve-top-subgrid">
+            <div className="bento-card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <strong style={{ fontSize: 16 }}>Plot Health</strong>
+                <button type="button" className="text-button" onClick={() => goTo("Soil health")} style={{ fontSize: 11 }}>See all</button>
+              </div>
+              <div className="zolve-health-grid">
+                <div className="zolve-health-tile">
+                  <span className="zolve-tile-icon"><Droplets size={16} /></span>
+                  <div><small>Water Level</small><strong>{hasRealMoisture ? (soilMoisture < moistureThreshold ? "Low" : "Optimal") : "Offline"}</strong></div>
+                </div>
+                <div className="zolve-health-tile">
+                  <span className="zolve-tile-icon"><Wind size={16} /></span>
+                  <div><small>Humidity</small><strong>{latestReading?.humidity ?? weatherQuery.data?.humidity ?? "--"}%</strong></div>
+                </div>
+                <div className="zolve-health-tile">
+                  <span className="zolve-tile-icon"><CloudSun size={16} /></span>
+                  <div><small>Temp / Light</small><strong>{latestReading?.temperature ?? weatherQuery.data?.temperature ?? "--"}°C</strong></div>
+                </div>
+                <div className="zolve-health-tile">
+                  <span className="zolve-tile-icon"><FlaskConical size={16} /></span>
+                  <div><small>Fertilization</small><strong>{soilHealthScore !== null ? `${soilHealthScore}%` : "Moderate"}</strong></div>
+                </div>
+              </div>
+            </div>
+
+            <div className="zolve-lime-card">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                <strong style={{ fontSize: 16 }}>Growth</strong>
+                <span style={{ fontSize: 11, fontWeight: 700, opacity: 0.85 }}>{primaryCycle ? primaryCycle.crop : "Cycle"}</span>
+              </div>
+              <div className="zolve-lime-tooltip">
+                <span>+{cycleProgress}%</span>
+              </div>
+              <div style={{ height: 96, marginTop: 4 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={growthTrendCurve}>
+                    <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#141A16" }} axisLine={false} tickLine={false} />
+                    <Area type="monotone" dataKey="v" stroke="#FFFFFF" strokeWidth={2.5} fill="rgba(255,255,255,0.42)" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          <div className="zolve-bottom-subgrid">
+            <div className="zolve-smoked-audio">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
+                <div>
+                  <strong style={{ fontSize: 15, display: "block" }}>Smart Analysis</strong>
+                  <small style={{ color: "rgba(255,255,255,0.72)", fontSize: 11 }}>Listen to live field insights</small>
+                </div>
+                <button type="button" className="zolve-audio-play" onClick={speakAdvice} aria-label={voicePlaying ? "Pause voice summary" : "Play voice summary"}>
+                  {voicePlaying ? <Pause size={16} /> : <Play size={16} />}
+                </button>
+              </div>
+
+              <div className="zolve-wave-bars" aria-hidden="true">
+                {waveHeights.map((h, i) => (
+                  <span
+                    key={i}
+                    className={`zolve-wave-bar ${voicePlaying ? (i % 2 === 0 ? "is-lit" : "") : i >= 12 && i <= 18 ? "is-lit" : ""}`}
+                    style={{ height: `${Math.max(18, Math.round(h * 0.42))}px` }}
+                  />
+                ))}
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11, color: "rgba(255,255,255,0.8)" }}>
+                <button
+                  type="button"
+                  onClick={() => setVoiceRate((r) => (r === 1 ? 1.25 : r === 1.25 ? 0.85 : 1))}
+                  style={{ background: "rgba(255,255,255,0.14)", color: "#fff", borderRadius: 999, padding: "2px 9px", fontSize: 11, fontWeight: 700 }}
+                >
+                  {voiceRate}x
+                </button>
+                <span>{currentLangName} · {hasRealMoisture ? `${soilMoisture}% moisture` : "Live Brief"}</span>
+              </div>
+            </div>
+
+            <div className="zolve-tutorial-card">
+              <div>
+                <strong style={{ fontSize: 14, display: "block" }}>Specialist Advisory</strong>
+                <small style={{ color: "var(--muted-foreground)", fontSize: 11 }}>By Agronomist Inbox</small>
+              </div>
+              <div className="zolve-tutorial-thumb" style={{ cursor: "pointer" }} onClick={() => goTo("Agronomist inbox")}>
+                <img src="/images/indian-farmer-field.jpg" alt="Agronomist consultation and crop scouting guide" />
+                <span className="zolve-tutorial-arrow"><ChevronRight size={16} /></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 2B. Recent Updates Table Card */}
+      <section className="zolve-updates-card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+          <strong style={{ fontSize: 17 }}>Recent Updates</strong>
+          <button type="button" className="text-button" onClick={() => goTo("Notifications")} style={{ fontSize: 12 }}>See all</button>
+        </div>
+        <div>
+          {recentUpdateRows.map((row) => (
+            <button key={row.id} type="button" className="zolve-update-row" onClick={() => goTo(row.view)}>
+              <span className="zolve-update-icon"><Activity size={15} /></span>
+              <strong style={{ fontSize: 13, color: "var(--foreground)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.title}</strong>
+              <span className={`zolve-update-pill ${row.tone}`}>{row.tag}</span>
+              <small style={{ color: "var(--muted-foreground)", fontSize: 12, whiteSpace: "nowrap" }}>{row.date}</small>
+              <ChevronRight size={15} color="#66756D" />
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* 3. Top 4 SaaS KPI Summary Cards */}
+      <section className="metric-grid" style={{ marginTop: 16 }}>
         <MetricCard
           icon={MapPin}
           label="Total Land Area"
@@ -2021,6 +2261,9 @@ export default function Home() {
             </span>
             <LanguageSwitcher compact onChanged={(_, nativeLabel) => notify(tr("notifications:toasts.languageChanged", { language: nativeLabel }))} />
             <ThemeToggle compact />
+            <button type="button" className="qa-btn primary topbar-scan-btn" onClick={() => setShowDiagnosisModal(true)} style={{ height: 34, padding: "0 13px", fontSize: 11.5 }}>
+              <ScanLine size={13} /> Scan Leaf
+            </button>
             <button className="notification-button" onClick={() => setNotificationOpen((o) => !o)} aria-label="Notifications">
               <Bell size={19} />{unreadNotifs > 0 && <span>{unreadNotifs}</span>}
             </button>
