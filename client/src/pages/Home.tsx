@@ -1030,60 +1030,72 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Right Interactive Satellite Field Viewport with Floating Dark HUD Overlay */}
+        {/* Right Interactive Satellite Field Viewport with Non-Overlapping Telemetry Dock */}
         <div className="bento-map-viewport">
-          <MapView
-            className="h-full min-h-[390px]"
-            initialCenter={liveLocation}
-            initialZoom={14}
-            plots={mapPlotFeatures}
-            markets={mapMarketMarkers}
-            weatherBadge={`${weatherQuery.data?.temperature ?? 28}°C · ${rainProbability}% rain`}
-            onSelectPlot={(id) => {
-              const found = plots.find((p) => p.id === id);
-              if (found) setSelectedPlot(found.name);
-            }}
-          />
-
-          <div className="map-hud-controls">
-            {plots.slice(0, 3).map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className={`map-hud-chip ${activePlotObj?.id === p.id ? "is-active" : ""}`}
-                onClick={() => setSelectedPlot(p.name)}
-              >
-                {p.crop}
-              </button>
-            ))}
-            <button type="button" className="map-hud-chip" onClick={() => goTo("My Farm")}>Full Map</button>
+          <div className="bento-map-header">
+            <span className="micro-tag" style={{ background: "rgba(132, 204, 22, 0.18)", color: "#bef264" }}>
+              SATELLITE FIELD &amp; TELEMETRY
+            </span>
+            <div className="map-hud-controls">
+              {plots.slice(0, 3).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`map-hud-chip ${activePlotObj?.id === p.id ? "is-active" : ""}`}
+                  onClick={() => setSelectedPlot(p.name)}
+                >
+                  {p.crop}
+                </button>
+              ))}
+              <button type="button" className="map-hud-chip" onClick={() => goTo("My Farm")}>Full Map</button>
+            </div>
           </div>
 
-          <div className="map-hud-glass">
-            <span className="micro-tag" style={{ background: "rgba(132, 204, 22, 0.2)", color: "#bef264", marginBottom: 6 }}>
-              ACTIVE PLOT TELEMETRY
-            </span>
-            <h4>{activePlotObj?.name ?? "No plot registered"}</h4>
-            <div className="map-hud-dates">
+          <div className="bento-map-body">
+            <div className="map-hud-glass">
               <div>
-                <small>Sowing Date</small>
-                <strong>{primaryCycle ? formatDate(primaryCycle.sowingDate, i18n.language, { day: "2-digit", month: "short", year: "2-digit" }) : "Not set"}</strong>
+                <span className="micro-tag" style={{ background: "rgba(132, 204, 22, 0.2)", color: "#bef264", marginBottom: 8 }}>
+                  ACTIVE PLOT TELEMETRY
+                </span>
+                <h4>{activePlotObj?.name ?? "No plot registered"}</h4>
+                <div className="map-hud-dates">
+                  <div>
+                    <small>Sowing Date</small>
+                    <strong>{primaryCycle ? formatDate(primaryCycle.sowingDate, i18n.language, { day: "2-digit", month: "short", year: "2-digit" }) : "Not set"}</strong>
+                  </div>
+                  <div>
+                    <small>Target Harvest</small>
+                    <strong>{primaryCycle ? formatDate(primaryCycle.expectedHarvestDate, i18n.language, { day: "2-digit", month: "short", year: "2-digit" }) : "Not set"}</strong>
+                  </div>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11 }}>
+                  <span>Crop / Canopy Readiness</span>
+                  <strong>{cycleProgress}%</strong>
+                </div>
+                <div className="map-hud-progress"><span style={{ width: `${cycleProgress}%` }} /></div>
               </div>
-              <div>
-                <small>Target Harvest</small>
-                <strong>{primaryCycle ? formatDate(primaryCycle.expectedHarvestDate, i18n.language, { day: "2-digit", month: "short", year: "2-digit" }) : "Not set"}</strong>
+              <div className="map-hud-log">
+                <div><span>Temperature</span><strong>{latestReading?.temperature ?? weatherQuery.data?.temperature ?? "--"} °C</strong></div>
+                <div><span>Humidity</span><strong>{latestReading?.humidity ?? weatherQuery.data?.humidity ?? "--"} %</strong></div>
+                <div><span>Soil Moisture</span><strong>{hasRealMoisture ? `${soilMoisture}% (${latestReading?.source})` : "No reading"}</strong></div>
+                <div><span>Tank Water Level</span><strong>{latestReading?.waterLevel != null ? `${latestReading.waterLevel}%` : "N/A"}</strong></div>
               </div>
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11 }}>
-              <span>Crop / Canopy Readiness</span>
-              <strong>{cycleProgress}%</strong>
-            </div>
-            <div className="map-hud-progress"><span style={{ width: `${cycleProgress}%` }} /></div>
-            <div className="map-hud-log">
-              <div><span>Temperature</span><strong>{latestReading?.temperature ?? weatherQuery.data?.temperature ?? "--"} °C</strong></div>
-              <div><span>Humidity</span><strong>{latestReading?.humidity ?? weatherQuery.data?.humidity ?? "--"} %</strong></div>
-              <div><span>Soil Moisture</span><strong>{hasRealMoisture ? `${soilMoisture}% (${latestReading?.source})` : "No reading"}</strong></div>
-              <div><span>Tank Water Level</span><strong>{latestReading?.waterLevel != null ? `${latestReading.waterLevel}%` : "N/A"}</strong></div>
+
+            <div className="bento-map-canvas">
+              <MapView
+                className="h-full min-h-[340px] rounded-none"
+                initialCenter={liveLocation}
+                initialZoom={14}
+                zoomControlPosition="bottomright"
+                plots={mapPlotFeatures}
+                markets={mapMarketMarkers}
+                weatherBadge={`${weatherQuery.data?.temperature ?? 28}°C · ${rainProbability}% rain`}
+                onSelectPlot={(id) => {
+                  const found = plots.find((p) => p.id === id);
+                  if (found) setSelectedPlot(found.name);
+                }}
+              />
             </div>
           </div>
         </div>

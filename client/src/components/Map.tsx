@@ -27,6 +27,7 @@ interface MapViewProps {
   className?: string;
   initialCenter?: { lat: number; lng: number };
   initialZoom?: number;
+  zoomControlPosition?: L.ControlPosition;
   plots?: MapPlotFeature[];
   markets?: MapMandiMarker[];
   weatherBadge?: string;
@@ -38,6 +39,7 @@ export function MapView({
   className,
   initialCenter = { lat: 13.135, lng: 78.132 },
   initialZoom = 14,
+  zoomControlPosition = "topleft",
   plots = [],
   markets = [],
   weatherBadge,
@@ -57,9 +59,10 @@ export function MapView({
     const lf = L.map(mapContainer.current, {
       center: [initialCenter.lat, initialCenter.lng],
       zoom: initialZoom,
-      zoomControl: true,
+      zoomControl: false,
       attributionControl: false,
     });
+    L.control.zoom({ position: zoomControlPosition }).addTo(lf);
 
     L.tileLayer(
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
@@ -73,13 +76,15 @@ export function MapView({
 
     layerGroup.current = L.layerGroup().addTo(lf);
     leafletMap.current = lf;
+    const resizeTimer = window.setTimeout(() => lf.invalidateSize(), 150);
 
     return () => {
+      window.clearTimeout(resizeTimer);
       lf.remove();
       leafletMap.current = null;
       layerGroup.current = null;
     };
-  }, [initialCenter.lat, initialCenter.lng, initialZoom]);
+  }, [initialCenter.lat, initialCenter.lng, initialZoom, zoomControlPosition]);
 
   useEffect(() => {
     const lf = leafletMap.current;

@@ -1392,18 +1392,21 @@ html, body, button, input, select, textarea, .landing-page, .auth-page, .app-she
 .segmented-bar-wrap { display: flex; gap: 3px; height: 22px; align-items: center; margin-top: 8px; }
 .segmented-bar-step { flex: 1; height: 100%; border-radius: 3px; transition: opacity .2s; }
 
-/* Interactive Satellite Map Viewport with Floating HUD (Reference 1) */
-.bento-map-viewport { position: relative; min-height: 390px; border-radius: 22px; overflow: hidden; border: 1px solid var(--border); box-shadow: var(--shadow-card); background: #14281d; }
-.map-hud-glass { position: absolute; top: 18px; left: 18px; z-index: 410; width: min(295px, calc(100% - 36px)); padding: 16px; border-radius: 18px; background: rgba(16, 44, 27, 0.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(132, 204, 22, 0.28); color: #F7FAF5; box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28); }
-.map-hud-glass h4 { margin: 0 0 8px; font: 700 15px/1.2 'Manrope', sans-serif; color: #FFFFFF; }
+/* Interactive Satellite Map Viewport with Non-Overlapping Telemetry Dock */
+.bento-map-viewport { display: flex; flex-direction: column; min-height: 410px; border-radius: 22px; overflow: hidden; border: 1px solid var(--border); box-shadow: var(--shadow-card); background: #102519; }
+.bento-map-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 11px 16px; background: rgba(11, 29, 19, 0.98); border-bottom: 1px solid rgba(132, 204, 22, 0.2); }
+.bento-map-body { display: grid; grid-template-columns: 252px minmax(0, 1fr); flex: 1; min-height: 356px; }
+.bento-map-canvas { position: relative; min-width: 0; min-height: 340px; height: 100%; }
+.map-hud-glass { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; min-width: 0; padding: 16px; background: linear-gradient(180deg, rgba(16, 44, 27, 0.98), rgba(11, 31, 19, 0.98)); border-right: 1px solid rgba(132, 204, 22, 0.22); color: #F7FAF5; }
+.map-hud-glass h4 { margin: 0 0 8px; font: 700 15px/1.25 'Manrope', sans-serif; color: #FFFFFF; }
 .map-hud-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 11px; color: #bbf7d0; margin-bottom: 10px; }
 .map-hud-dates strong { display: block; color: #FFFFFF; font-size: 12px; }
-.map-hud-progress { height: 7px; border-radius: 999px; background: rgba(255,255,255,0.16); overflow: hidden; margin: 6px 0 10px; }
+.map-hud-progress { height: 7px; border-radius: 999px; background: rgba(255,255,255,0.16); overflow: hidden; margin: 6px 0 4px; }
 .map-hud-progress span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #16A34A, #84CC16); }
-.map-hud-log { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.14); font-size: 12px; }
-.map-hud-log > div { display: flex; justify-content: space-between; align-items: center; }
-.map-hud-controls { position: absolute; top: 16px; right: 16px; z-index: 410; display: flex; gap: 6px; flex-wrap: wrap; }
-.map-hud-chip { padding: 6px 11px; border-radius: 999px; background: rgba(16, 44, 27, 0.85); color: #ECFDF5; border: 1px solid rgba(255,255,255,0.22); font-size: 11px; font-weight: 700; backdrop-filter: blur(8px); }
+.map-hud-log { display: grid; gap: 7px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.14); font-size: 12px; }
+.map-hud-log > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.map-hud-controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.map-hud-chip { padding: 5px 11px; border-radius: 999px; background: rgba(22, 54, 34, 0.9); color: #ECFDF5; border: 1px solid rgba(255,255,255,0.2); font-size: 11px; font-weight: 700; transition: background .15s, border-color .15s; }
 .map-hud-chip.is-active { background: #84CC16; color: #14532D; border-color: #84CC16; }
 
 /* Bento Bottom Row: Controls, Radial Growth Gauge, Embedded AI Assistant */
@@ -1465,7 +1468,11 @@ html, body, button, input, select, textarea, .landing-page, .auth-page, .app-she
   .auth-visual-panel { min-height: 220px; }
   .global-search { display: none; }
 }
+@media (max-width: 780px) {
+  .bento-map-body { grid-template-columns: 1fr; }
+  .map-hud-glass { order: 2; border-right: 0; border-top: 1px solid rgba(132, 204, 22, 0.22); }
+  .bento-map-canvas { order: 1; min-height: 280px; }
+}
 @media (max-width: 640px) {
   .bento-weather-split, .bento-dual-grid { grid-template-columns: 1fr; }
-  .map-hud-glass { position: static; width: 100%; border-radius: 0; }
 }
